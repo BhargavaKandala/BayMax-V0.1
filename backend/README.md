@@ -1,0 +1,86 @@
+# BayMax API
+
+The BayMax API serves the elder and caretaker apps. It uses FastAPI, async SQLAlchemy and Alembic. The default database is an isolated SQLite file for development. PostgreSQL 16 is the deployment target.
+
+## Local development on Windows
+
+Run these commands from `backend` with Python 3.11 or later.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+$env:DEV_OTP='123456'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Use fictional data only. This code authenticates any valid Indian mobile number in the development database. Keep this process bound to loopback. The app uses the same six digits in `EXPO_PUBLIC_DEV_OTP`. No SMS or push notification leaves the machine in development mode. The app can hand invitations to the phone's SMS composer, where the sender decides whether to send them.
+
+[Health check](http://127.0.0.1:8000/health) · [Interactive API documentation](http://127.0.0.1:8000/docs)
+
+A fresh local database initializes automatically. The local signing key is generated in memory unless `JWT_SECRET` is set. Restarting the process with an ephemeral key requires another sign-in. Development verification is disabled by default and cannot be combined with Firebase or PostgreSQL. Keep local database files and secrets out of shared folders and cloud sync when using sensitive data.
+
+## Test
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\ruff.exe check app tests alembic
+.\.venv\Scripts\ruff.exe format --check app tests alembic
+```
+
+Tests use in-memory SQLite and synthetic records. Install `requirements-firebase.txt` alongside the development dependencies to include the provider adapter tests. Those tests replace the SDK network calls and never require account credentials.
+
+### Test against PostgreSQL 16
+
+Run `.\.venv\Scripts\python.exe verify_postgres.py "C:\Program Files\PostgreSQL\16\bin"` from this directory, substituting the location of the PostgreSQL 16 binaries. Use a non-administrator account. The runner creates a temporary cluster on a random loopback port. It generates a password, applies the Alembic migration, runs the API suite including competing writes and care links, then reverses and reapplies the migration. It shuts down and removes the temporary cluster. It never uses your deployment database.
+
+Only the disposable test fixture enables the simulated code during these PostgreSQL checks. The application still rejects a development OTP in a PostgreSQL configuration.
+
+## PostgreSQL and Firebase
+
+Use a new environment with no `DEV_OTP` or `FIREBASE_AUTH_EMULATOR_HOST`. Set `DATABASE_URL` to a PostgreSQL asyncpg URL, supply a random `JWT_SECRET` of at least 32 characters, and set `FIREBASE_ENABLED=true` and `FIREBASE_PROJECT_ID=baymax-3a087`. Configure Application Default Credentials outside the repository. The Firebase project must match the Android app. Enable phone sign-in, Firebase Cloud Messaging, and permission to read user revocation status. See [Firebase setup](../FIREBASE.md).
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-firebase.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+The mobile Firebase SDK handles SMS verification. The API checks the Firebase ID token, revocation, phone provider, exact phone number and recent authentication before issuing a bearer token. `TOKEN_HOURS` defaults to 168. A phone number identifies one role. Signing in on a new device replaces the user's previous push token.
+
+Use an HTTPS ingress for physical devices. Configure `CORS_ORIGINS` as a comma-separated list of approved web origins. Add shared rate limits at the ingress for multi-process deployments. The built-in limits are process-local. The API starts a minute worker by default. For multiple API processes, set `WORKER_ENABLED=false` on those processes and launch one separate `python -m app.workers.escalation_check` process with the same database and provider configuration.
+
+## API behavior
+
+All paths below are under `/api/v1`. Only phone verification is anonymous. The API documentation includes request and response schemas.
+
+| Path | Behavior |
+| --- | --- |
+| `POST /auth/verify-otp` | Exchange a Firebase ID token or the configured local test code for a bearer token. |
+| `POST /profiles/setup`, `GET /profiles/me` | Create, update or read the signed-in user's profile. |
+| `POST /profiles/device`, `POST /profiles/rotate-invite` | Register or clear the FCM token, or rotate a six-digit elder invite code. |
+| `POST /care-links/join`, `GET /care-links` | Join via code and relationship, or list up to five linked elders. A repeated join returns the existing link. |
+| `PATCH /care-links/{link_id}` | Change the caretaker's missed-dose setting and optional quiet hours. |
+| `GET /care-links/caretakers`, `PATCH /care-links/{link_id}/permissions`, `DELETE /care-links/{link_id}` | An elder can review links, limit editing or revoke server access. Revocation also rotates the code. Previously downloaded records may remain on offline devices. |
+| `POST /sync/batch` | Apply a batch atomically and return authorized schedules and recent dose logs. An empty body object pulls updates. |
+| `GET /elders/{elder_id}/today` | Show the current schedule with per-dose status and the percentage of all scheduled doses marked taken. Optional date parameter in YYYY-MM-DD format. |
+| `POST /elders/{elder_id}/nudge` | Request a reminder for a dose on today's schedule. An accepted FCM request returns `NUDGE_SENT`. Pending requests return `NUDGE_QUEUED`. |
+| `GET /alerts` | Return the caretaker's 100 latest missed-dose events. |
+| `GET /inbox`, `GET /inbox/{event_id}`, `POST /inbox/{event_id}/ack` | Retrieve the signed-in recipient's current notices or resolve a single push reference. Acknowledgements are idempotent. |
+| `POST /sos`, `GET /sos` | Create or view current help requests. Only an elder can start one. Location is optional. |
+| `POST /sos/{request_id}/seen`, `DELETE /sos/{request_id}` | A recipient acknowledges the request or the sender ends it. A displayed notification alone never marks it seen. |
+
+### Offline timing and notifications
+
+- SOS uses a ten-minute push job per linked recipient. It carries a link identifier so revocation followed by rejoining does not restore an old request. The worker removes expired jobs. Foreground views poll every five seconds. Opening the map is a separate user action.
+
+- Times use Asia/Kolkata, 24-hour HH:MM values and Sunday as weekday 0. Client timestamps must include an offset. A medicine's first day starts at its creation minute. The timeline projects the current schedule onto the selected date.
+- Each batch accepts up to 250 medicines and 1,500 dose logs. It includes all accessible schedules, including archives, and logs from the preceding seven days, today and any submitted dates. `elder_id` can narrow the scope.
+- Schedule writes use the newest client timestamp and append a snapshot to `schedule_audit_logs`. Only the elder can log doses. A medicine, date and time identify one dose across retries. A confirmed dose is terminal, including confirmations that reach the server after an automatic missed-dose alert.
+- A snooze lasts ten minutes and can occur three times. Without active snooze or confirmation, the worker flags an unlogged dose from five minutes after its scheduled time. The worker checks the previous 24 hours to cover midnight and short outages. Missed alerts are considered urgent, so the per-link missed-dose toggle controls them independently of quiet hours.
+- Data-only Android FCM messages contain an opaque event ID. Authenticated retrieval supplies the current details to the intended recipient. The push queue expires nudges and missed alerts after ten minutes and schedule refresh requests after one hour. Failed requests retry once per worker pass. Accepted requests remain available for device acknowledgement without repeated pushes. A stale registration is cleared only if the stored token has not already changed.
+- Both delivery paths recheck the current medicine, schedule, care link and dose before returning an alert or nudge. In local mode the active client polls every four seconds and clears stale notices on the next successful poll. Missed events remain in the caretaker's history after a late confirmation.
+- If an elder is offline, the server can alert before receiving a local confirmation. Alerts indicate an absent log. They do not establish whether someone took a medicine. Confirm status before acting.
+
+## Deployment limits
+
+This is a development build. Validate Android delivery, production database behavior, hosting security, privacy, retention, backups and clinical safety before using real patient data. The authorized app reads phone numbers and medication names from the API. Obtain consent and configure notification visibility appropriately. Server SMS fallback is optional in the plan and is not enabled.

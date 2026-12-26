@@ -1,0 +1,144 @@
+from datetime import UTC, date, datetime, time
+from uuid import UUID, uuid4
+
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
+
+from app.core.config import utcnow
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class UTCDateTime(TypeDecorator[datetime]):
+    """Retain timezone information with both PostgreSQL and local SQLite."""
+
+    impl = sa.DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return value.astimezone(UTC) if value is not None else None
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+json_column = sa.JSON().with_variant(JSONB(), "postgresql")
+
+
+def uid():
+    return mapped_column(sa.Uuid, primary_key=True, default=uuid4)
+
+
+def user_ref():
+    return mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), index=True)
+
+
+def created():
+    return mapped_column(UTCDateTime, default=utcnow, server_default=sa.func.now())
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (sa.CheckConstraint("role IN ('ELDER', 'CARETAKER')"),)
+    id: Mapped[UUID] = uid()
+    phone_number: Mapped[str] = mapped_column(sa.String(15), unique=True)
+    full_name: Mapped[str] = mapped_column(sa.String(120))
+    role: Mapped[str] = mapped_column(sa.String(20))
+    preferred_language: Mapped[str] = mapped_column(sa.String(10), server_default="en-IN")
+    age: Mapped[int | None]
+    gender: Mapped[str | None] = mapped_column(sa.String(20))
+    health_conditions: Mapped[list[str]] = mapped_column(json_column, server_default="[]")
+    invite_code: Mapped[str | None] = mapped_column(sa.String(10), unique=True)
+    emergency_contact: Mapped[str | None] = mapped_column(sa.String(15))
+    fcm_token: Mapped[str | None] = mapped_column(sa.Text, unique=True)
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utcnow, onupdate=utcnow, server_default=sa.func.now()
+    )
+
+
+class CareLink(Base):
+    __tablename__ = "care_links"
+    __table_args__ = (sa.UniqueConstraint("elder_id", "caretaker_id"),)
+    id: Mapped[UUID] = uid()
+    elder_id: Mapped[UUID] = user_ref()
+    caretaker_id: Mapped[UUID] = user_ref()
+    relationship: Mapped[str] = mapped_column(sa.String(40))
+    can_edit_schedule: Mapped[bool] = mapped_column(server_default=sa.true())
+    notify_missed_dose: Mapped[bool] = mapped_column(server_default=sa.true())
+    quiet_hours_start: Mapped[time | None]
+    quiet_hours_end: Mapped[time | None]
+    created_at: Mapped[datetime] = created()
+
+
+class Medication(Base):
+    __tablename__ = "medications"
+    id: Mapped[UUID] = uid()
+    elder_id: Mapped[UUID] = user_ref()
+    created_by: Mapped[UUID] = mapped_column(sa.ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(sa.String(150))
+    dosage: Mapped[str] = mapped_column(sa.String(60))
+    food_instruction: Mapped[str] = mapped_column(sa.String(30), server_default="AFTER_FOOD")
+    frequency_type: Mapped[str] = mapped_column(sa.String(20), server_default="DAILY")
+    days_of_week: Mapped[list[int]] = mapped_column(json_column, server_default="[0,1,2,3,4,5,6]")
+    reminder_times: Mapped[list[str]] = mapped_column(json_column)
+    is_active: Mapped[bool] = mapped_column(server_default=sa.true())
+    client_updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = created()
+
+
+class DoseLog(Base):
+    __tablename__ = "dose_logs"
+    __table_args__ = (
+        sa.UniqueConstraint("medication_id", "scheduled_date", "scheduled_time"),
+        sa.CheckConstraint("status IN ('PENDING','TAKEN','SNOOZED','MISSED')"),
+        sa.CheckConstraint("snooze_count BETWEEN 0 AND 3"),
+    )
+    id: Mapped[UUID] = uid()
+    medication_id: Mapped[UUID] = mapped_column(sa.ForeignKey("medications.id", ondelete="CASCADE"))
+    elder_id: Mapped[UUID] = user_ref()
+    scheduled_date: Mapped[date] = mapped_column(index=True)
+    scheduled_time: Mapped[time]
+    status: Mapped[str] = mapped_column(sa.String(20))
+    snooze_count: Mapped[int] = mapped_column(server_default="0")
+    taken_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    escalated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    client_updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class ScheduleAuditLog(Base):
+    __tablename__ = "schedule_audit_logs"
+    id: Mapped[UUID] = uid()
+    medication_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("medications.id", ondelete="CASCADE"), index=True
+    )
+    actor_id: Mapped[UUID] = user_ref()
+    action: Mapped[str] = mapped_column(sa.String(12))
+    snapshot: Mapped[dict] = mapped_column(json_column)
+    created_at: Mapped[datetime] = created()
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    __table_args__ = (sa.UniqueConstraint("dose_log_id", "caretaker_id"),)
+    id: Mapped[UUID] = uid()
+    dose_log_id: Mapped[UUID] = mapped_column(sa.ForeignKey("dose_logs.id", ondelete="CASCADE"))
+    caretaker_id: Mapped[UUID] = user_ref()
+    med_name: Mapped[str] = mapped_column(sa.String(150))
+    created_at: Mapped[datetime] = created()
+    delivered_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class PushJob(Base):
+    __tablename__ = "push_jobs"
+    id: Mapped[UUID] = uid()
+    recipient_id: Mapped[UUID] = user_ref()
+    payload: Mapped[dict] = mapped_column(json_column)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    alert_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("alerts.id", ondelete="CASCADE"))

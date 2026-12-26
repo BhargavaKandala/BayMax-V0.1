@@ -1,0 +1,10 @@
+fastapi>=0.120,<1
+uvicorn>=0.36,<1
+sqlalchemy[asyncio]>=2.0.45,<2.1
+alembic>=1.17,<2
+aiosqlite>=0.21,<1
+asyncpg>=0.31,<1
+pydantic-settings>=2.11,<3
+PyJWT>=2.10,<3
+tzdata>=2025.2
+httpx>=0.28,<1

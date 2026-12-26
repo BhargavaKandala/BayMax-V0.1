@@ -1,0 +1,12 @@
+.env
+.venv/
+*.db*
+*.sqlite*
+*.log
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*adminsdk*.json
+*credentials*.json
+service-account*.json

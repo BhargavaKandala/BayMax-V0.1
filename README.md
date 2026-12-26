@@ -1,2 +1,74 @@
-# BayMax-V0.1
+# BayMax
+
 Your personal healthcare companion app
+
+BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
+
+[Start here](docs/wiki/Home.md) · [Sprint 2](docs/wiki/Sprint-2.md) · [Learn GitHub](docs/wiki/GitHub-learning-plan.md) · [Verification](CHECKS.md)
+
+## What changed in Sprint 2
+
+- A pending Android dose gets follow-ups at two and four minutes. Recording or snoozing changes the next reminder. The existing five-minute missed-dose check continues on the server.
+- In a linked elder account, hold **SOS** for three seconds to send a ten-minute help request without location. Tap once to review the call option or add a single location reading. A recipient can explicitly mark the request seen.
+- The SOS path needs connectivity and an active care link. It does not call emergency services. Keep a direct call option available. The standalone demo has no linked contacts.
+
+
+**Use fictional data only.** This is a development build. A recorded dose is a self-report. A missing record can also mean the phone is offline. An alert cannot establish whether someone took a medicine.
+
+## Firebase pilot
+
+The [Firebase setup guide](FIREBASE.md) covers the Cloud project, Android signing certificate, phone provider, push delivery, the separate USB API and remaining activation checks. The original offline APK and browser preview always use demo sign-in. They cannot send real verification messages.
+
+## Try it on Android
+
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.76 MB) on a 64-bit ARM Android phone. The target devices run Android 10 or later. The test build uses a development signing key and includes its own app bundle. See [verification results and checksum](CHECKS.md#android-test-package).
+2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
+3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
+4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.
+
+## Try it on Windows
+
+Run this from the project folder with Node 22.13+ or 24 and Python 3.11+ available.
+
+```powershell
+.\preview.ps1
+```
+
+Open [the local preview](http://127.0.0.1:8082). Use `-Rebuild` after changing mobile code. The script creates the Python environment and installs dependencies on first use. The packaged preview includes a compiled web bundle, so Node is needed only to rebuild or develop the app. The preview serves the web bundle and API on loopback, uses its own SQLite file, and accepts **123456** as a local test code. It does not contact a phone network. Close the terminal or press Ctrl+C to stop it.
+
+For a short walkthrough, choose **Try the offline demo** after the language screen. For a linked family test, keep two separate tabs or windows open and follow the steps below.
+
+1. Choose a language and select self-care or assisted setup. Use a fictional ten-digit mobile number beginning with 6–9. Enter the test code.
+2. Enter a sample name, age and gender. Select conditions or skip. Add a fictional medicine, including dose, meal instruction, and a time. Use the current minute in India to test snoozing. Earlier times first appear on the next applicable day.
+3. Enter a different fictional mobile number for the emergency contact. Copy the six-digit care circle code. Finish setup.
+4. In a second browser window or private session choose the caretaker role. Use the second number and the same test code. Enter a name, invite code, and relationship.
+5. Select **Send gentle reminder** in the family dashboard. Keep the elder view open for the incoming reminder. Record the sample dose, then refresh the family dashboard. For an escalation test, leave another dose unrecorded. The server checks every minute once the dose is five minutes late. A later confirmation clears the active alert and preserves its history.
+
+The browser saves the session per tab and the offline queue in local storage. After the first online load, a service worker caches the interface for offline reloads. It excludes API responses. Keep the same tab open for a signed-in session. Browser reminders require the app to be open. The local build checks for family messages every four seconds while active. Live phone verification and background family push notifications require Firebase configuration.
+
+## Develop
+
+- [API setup, PostgreSQL migration, tests, worker and Firebase credentials](backend/README.md)
+- [Android build and device checks](mobile/README.md)
+- [Sprint verification checklist](CHECKS.md)
+
+The mobile code uses Expo Router, TypeScript, NativeWind, SQLite, Notifee and Expo Speech. Medication and dose changes go through the local repository first. Under Android, a SQLite transaction records the action before network sync. Sync uses client-generated IDs and a unique medication, day and time. Caregiver access requires a care link. An elder can rotate an invite code, restrict editing, or revoke access.
+
+Camera OCR, microphone input, automatic ambulance dispatch, vitals, clinician analytics and pharmacy orders remain outside this release. The specific six-language and ten-condition selectors take precedence over the general five-control guideline. The three-snooze limit, ten-minute interval, four-step wizard and six-digit numeric invite format follow the detailed requirements.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `mobile/app` | Language and role selection, authentication, setup, elder and caretaker routes |
+| `mobile/src/db` | Dose calculations, SQLite storage, browser storage and sync |
+| `mobile/src/services` | Voice, notifications, Firebase and API clients |
+| `mobile/src/i18n` | English, Hindi, Telugu, Tamil, Bengali and Marathi |
+| `backend/app` | API, models, validation, notification queue and escalation checks |
+| `backend/alembic` | Versioned schema migrations |
+| `backend/preview.py` | Local development server for the compiled browser app |
+| `build-android.ps1`, `verify-apk.ps1` | Build and check the standalone ARM64 test package |
+| `connect-android.ps1` | Connect the test app to the local preview over USB |
+| `setup-firebase.ps1`, `start-firebase.ps1` | Configure and check Firebase, then run the isolated pilot API |
+
+The published source omits compiled APKs, client configuration and local databases. No production credentials are included. Keep real records, signing keys and service accounts out of this folder, especially when it is synchronized by OneDrive.

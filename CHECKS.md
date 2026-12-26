@@ -1,0 +1,57 @@
+# BayMax sprint verification
+
+Use synthetic profiles for all development and device checks.
+
+## Local build results
+
+All 24 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database, reversed the migration and reapplied it. All 23 mobile tests and the local mobile-to-API integration test passed. The latest PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+
+The Firebase Auth emulator verified a phone number and profile creation and rejected a mismatched number, disabled account, demo code and mixed proof. Simulated Firebase and Android interfaces verified automatic and manual phone sign-in, token refresh, stale token handling, recipient-only retrieval, duplicate delivery and acknowledgement. The registered Android pilot for baymax-3a087 compiled, passed the project checks and was signed using the pilot certificate. The ARM64 APK is 39,424,535 bytes. Its SHA-256 is 23581C7DB023C5AE3034927B5CCF4FFC1B2DAF14EE89890E9003C3EFB4CA70B9. The Google Cloud project passed a live FCM HTTP v1 validation-only request. No SMS or external notification was sent. [Live activation](FIREBASE.md) is still required.
+
+The SOS API tests cover duplicate requests, invalid locations, link revocation, expiration, optional sharing and human acknowledgement. The browser test used separate elder and family sessions and verified that ending a request cleared the family view. The Android handler test checked the two-minute follow-up and a generic SOS notification without personal details.
+
+Three mobile tests run the Android reminder handlers with simulated platform methods. They cover the switch from inexact to exact alarms after permission changes, snoozing a notification, repeated confirmation, suppression of obsolete speech, removing a schedule and isolating a different profile. A simulated USB device also exercised connection, reconnection, removal and conflicting port handling. These tests do not measure delivery on a locked device.
+
+Chrome exercised all six languages, assisted onboarding, care-circle linking, foreground nudge delivery, offline reloads, snoozing, a confirmation, duplicate prevention, reconnection, schedule editing, quiet hours, session renewal and revocation. The offline demo created a schedule and recorded a dose across offline reloads without an API request. A separate Chrome test inserted an overdue fictional dose, waited for the real minute worker, verified the alert and call action, then confirmed that a late dose record cleared the active alert. No phone call was placed.
+
+The demo was also tested at 360 by 740 pixels in each of the six languages. The test entered reminder times using Latin, Telugu, Tamil, Devanagari and Bengali numerals, then snoozed, confirmed and reloaded offline. The extracted source archive passed a separate check of the preview routes, 37 cached resources, anonymous inbox rejection and test login.
+
+TypeScript, Python lint, the web export and Gradle's Android release build succeeded. Testing on a physical Android phone, live Firebase phone authentication and FCM delivery remain outstanding. The Firebase Admin SDK warns that registration-token addressing is deprecated. Check the provider adapter against the target Firebase project before rollout.
+
+### Android test package
+
+| Check | Verified result |
+| --- | --- |
+| File | `BayMax-Stage1-arm64.apk`, 37,761,534 bytes, below 40 MB |
+| Application | `in.medsociete.companion`, version 0.1.0, ARM64 only, target SDK 36 |
+| Signing | APK Signature Scheme v2 verified with one development signer |
+| Contents | Hermes bundle, local demo, test endpoint, chime audio, offline speech filter and volume handling |
+| Permissions | Notification, exact alarm and boot permissions present. Camera, microphone, overlay, external storage, direct calls and direct SMS permissions absent. |
+| SHA-256 | `FBA66AA7E57AA4B9E0F96938D9D1DD840B06245EC23702E72F12DC33E3E9AF16` |
+
+Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A new build may have a different hash. The package has a development signing key, a fixed test code and a local HTTP endpoint. It is for testing with fictional data only.
+
+| Requirement | Automated coverage | Further validation |
+| --- | --- | --- |
+| FR-1. Language and onboarding | Dictionary and placeholder parity, assisted setup, conditions skipped, OTP exchange, authorized profile setup | Native speaker review, offline voice packs and TalkBack in every language |
+| FR-2. Schedule management | Autocomplete vocabulary, day filtering, date rollover, edits, archive propagation, audit events and care-link permissions | Compare actual alarm times with the selected schedule across device reboot and time changes |
+| FR-3. Reminders and logging | SQLite persistence, transaction retries, limits on 10-minute snoozes, double logging, offline queue, reconnect and confirmation replay | Verify airplane mode with a locked phone and measure log latency on a 3 GB Android device |
+| FR-4. Family supervision | Invite joining, isolation, five-profile limit, adherence, quiet hours, five-minute escalation, notification queue and FCM adapter with mocked delivery | Live Firebase SMS login and push delivery to separate devices, including the call action |
+
+## Automated checks
+
+From `backend`, use `requirements-dev.txt` and `requirements-firebase.txt` for the full test set. Run `.\.venv\Scripts\python.exe -m pytest -q`. SQLite skips two tests that require independent database transactions. Run [the disposable PostgreSQL check](backend/README.md#test-against-postgresql-16) for the full set.
+
+From `mobile`, run `npm run typecheck`, `npm test`, and `npm run test:api`. With the local preview running and Chrome installed, run `npm run test:browser`, `npm run test:languages` and `npm run test:escalation`. The browser checks exercise both roles against the actual local API, simulate network loss and an expired session, and verify missed-dose handling. They do not send an SMS, call a person, or contact Firebase.
+
+## On-device release checks
+
+1. On two test phones, enable notifications, alarms and offline speech packs. Confirm language changes affect both labels and speech. Verify the Android manifest excludes microphone and camera access.
+2. Create a daily reminder at least two minutes ahead and one on a specific weekday. Disconnect the elder phone, lock it and wait for the reminder. Confirm the medicine, dose, meal instruction and time match the exact sample input.
+3. Try a snooze, close the app, and verify the next alarm ten minutes later. Repeat up to three times. Confirm a fourth snooze is blocked. Confirm the taken action records once and suppresses further reminders for the slot.
+4. Reconnect, then confirm one record is visible on the associated caretaker's dashboard after sync. Repeat while the caretaker has editing disabled. Check that unrelated accounts cannot access the schedule.
+5. Keep another test dose unconfirmed while both devices are connected. Verify an alert appears within one worker interval after five minutes, tap the call action and cancel in the dialer. Test with missed-dose notifications disabled. An offline confirmation can arrive after a server alert.
+6. Change the schedule from the caretaker phone. Verify the elder receives new alarms and obsolete alarms are cancelled. Repeat after a reboot and across midnight in India.
+7. Measure release APK size, battery use, large text, screen reader order, and foreground and background timing. Verify behavior when notification permission or exact-alarm permission is denied.
+
+Do not use the local test code or sample database in a deployed environment. Deployment still requires HTTPS, secrets management, live database and notification tests, consent and retention review, and an operational plan for failed or delayed alerts.

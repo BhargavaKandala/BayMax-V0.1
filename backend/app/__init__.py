@@ -1,0 +1,1 @@
+"""Med-Societe API."""

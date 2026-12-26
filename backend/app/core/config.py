@@ -1,0 +1,48 @@
+import os
+from datetime import UTC, datetime
+from secrets import token_urlsafe
+from typing import Self
+from zoneinfo import ZoneInfo
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    database_url: str = "sqlite+aiosqlite:///./medsociete.db"
+    jwt_secret: SecretStr | None = Field(default=None, min_length=32)
+    dev_otp: str | None = Field(default=None, pattern="^[0-9]{6}$")
+    firebase_enabled: bool = False
+    firebase_project_id: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
+    worker_enabled: bool = True
+    token_hours: int = Field(default=24 * 7, ge=1, le=24 * 30)
+    cors_origins: str = (
+        "http://localhost:8081,http://127.0.0.1:8081,http://localhost:8082,http://127.0.0.1:8082"
+    )
+
+    @model_validator(mode="after")
+    def check_mode(self) -> Self:
+        if self.firebase_enabled:
+            if not self.firebase_project_id or self.firebase_project_id.startswith("demo-"):
+                raise ValueError("Supply the live FIREBASE_PROJECT_ID")
+            if os.environ.get("FIREBASE_AUTH_EMULATOR_HOST"):
+                raise ValueError("Unset FIREBASE_AUTH_EMULATOR_HOST before enabling live sign-in")
+        if self.dev_otp and (
+            self.firebase_enabled or not self.database_url.startswith("sqlite+aiosqlite:")
+        ):
+            raise ValueError("DEV_OTP is for isolated local SQLite development only")
+        if self.jwt_secret is None:
+            if self.firebase_enabled or not self.database_url.startswith("sqlite+aiosqlite:"):
+                raise ValueError("Configure JWT_SECRET with at least 32 random characters")
+            self.jwt_secret = SecretStr(token_urlsafe(48))
+        return self
+
+
+settings = Settings()
