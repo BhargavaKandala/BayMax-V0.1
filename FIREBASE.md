@@ -44,6 +44,15 @@ python -m venv backend\.venv
 .\start-firebase.ps1
 ```
 
+For a temporary test on the Windows build computer you can use the signed-in Firebase CLI instead of setting up a separate server credential. This option runs a local Node Admin SDK process under the developer account for each operation. The account must have access to BayMax. The helper keeps credentials within the Node process. It passes only a verified phone, provider, sign-in time and result to the API. Keep this option on the private USB pilot. Use a dedicated identity when hosting.
+
+```powershell
+# Installed on the build computer. Only needed when setting up a new machine.
+npm.cmd install --prefix D:\MedSocieteBuild\firebase-cli firebase-tools@16.0.1 firebase-admin@13.10.0
+# From the project root, after Authentication is initialized
+.\start-firebase.ps1 -UseFirebaseCli
+```
+
 Startup checks Auth lookup with a random nonexistent user ID and performs an FCM dry run. The server keeps its SQLite database in the private pilot directory. Sessions expire on a server restart unless a persistent secret was supplied. For hosted deployment see the [PostgreSQL API setup](backend/README.md). Rebuild with `-ApiUrl https://your-host.example/api/v1` only after deploying the HTTPS endpoint.
 
 ## Check two Android phones

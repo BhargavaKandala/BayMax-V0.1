@@ -4,7 +4,7 @@ Use synthetic profiles for all development and device checks.
 
 ## Local build results
 
-All 24 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database, reversed the migration and reapplied it. All 23 mobile tests and the local mobile-to-API integration test passed. The latest PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+All 25 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database, reversed the migration and reapplied it. All 23 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
 
 The Firebase Auth emulator verified a phone number and profile creation and rejected a mismatched number, disabled account, demo code and mixed proof. Simulated Firebase and Android interfaces verified automatic and manual phone sign-in, token refresh, stale token handling, recipient-only retrieval, duplicate delivery and acknowledgement. The registered Android pilot for baymax-3a087 compiled, passed the project checks and was signed using the pilot certificate. The ARM64 APK is 39,424,535 bytes. Its SHA-256 is 23581C7DB023C5AE3034927B5CCF4FFC1B2DAF14EE89890E9003C3EFB4CA70B9. The Google Cloud project passed a live FCM HTTP v1 validation-only request. No SMS or external notification was sent. [Live activation](FIREBASE.md) is still required.
 

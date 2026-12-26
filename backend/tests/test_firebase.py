@@ -82,3 +82,41 @@ def test_live_configuration_fails_closed(monkeypatch):
     monkeypatch.setenv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099")
     with pytest.raises(ValidationError):
         Settings(**args)
+
+
+async def test_usb_admin_validates_phone_and_sends_only_event_id(client, monkeypatch):
+    monkeypatch.setattr(settings, "dev_otp", None)
+    monkeypatch.setattr(settings, "firebase_enabled", True)
+    phone = "+919999000000"
+    proof = {"phone_number": phone, "firebase_id_token": "synthetic-proof"}
+    result = {
+        "status": "ok",
+        "claims": {
+            "phone_number": phone,
+            "auth_time": int(utcnow().timestamp()),
+            "firebase": {"sign_in_provider": "phone"},
+        },
+    }
+
+    def local(action, **kwargs):
+        if action == "verify":
+            assert kwargs == {"proof": "synthetic-proof"}
+        else:
+            assert action == "send"
+            assert kwargs == {"registration": "synthetic-device", "event_id": "test-reference"}
+        return result
+
+    monkeypatch.setattr(firebase, "local_admin", local)
+    assert (await client.post("auth/verify-otp", json=proof)).status_code == 200
+    changed = {**proof, "phone_number": "+919999000001"}
+    assert (await client.post("auth/verify-otp", json=changed)).status_code == 401
+    assert await firebase.push(
+        "synthetic-device", {"event_id": "test-reference", "med_name": "private"}
+    )
+    result["status"] = "invalid"
+    assert (await client.post("auth/verify-otp", json=proof)).status_code == 401
+    result["status"] = "unavailable"
+    assert (await client.post("auth/verify-otp", json=proof)).status_code == 503
+    result["status"] = "expired"
+    with pytest.raises(firebase.ExpiredDevice):
+        await firebase.push("synthetic-device", {"event_id": "test-reference"})

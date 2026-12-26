@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import sys
 from pathlib import Path
 
 import uvicorn
@@ -26,6 +27,26 @@ def main():
         CORS_ORIGINS="",
     )
     os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
+    if sys.argv[1:] == ["--firebase-cli"]:
+        from app.core import firebase, pilot_cli
+
+        status = pilot_cli.run("preflight")
+        if status.get("status") != "ok":
+            if status.get("messaging") == "validated":
+                raise SystemExit(
+                    "FCM validation passed. Initialize Authentication and check user lookup access."
+                )
+            raise SystemExit("Check the Firebase CLI account and FCM access for BayMax.")
+        firebase.local_admin = pilot_cli.run
+    else:
+        check_adc()
+
+    from app.main import app
+
+    uvicorn.run(app, host="127.0.0.1", port=8083, access_log=False, proxy_headers=False)
+
+
+def check_adc():
     import firebase_admin
     from firebase_admin import auth, credentials, messaging
 
@@ -58,10 +79,6 @@ def main():
     finally:
         if probe:
             firebase_admin.delete_app(probe)
-
-    from app.main import app
-
-    uvicorn.run(app, host="127.0.0.1", port=8083, access_log=False, proxy_headers=False)
 
 
 if __name__ == "__main__":

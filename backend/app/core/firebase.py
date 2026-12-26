@@ -9,10 +9,12 @@ from app.core.config import settings, utcnow
 from app.schemas.dto import AuthRequest
 
 log = logging.getLogger(__name__)
+# Only the explicit USB launcher can install this local Admin SDK adapter.
+local_admin = None
 
 
 def initialize():
-    if settings.firebase_enabled:
+    if settings.firebase_enabled and local_admin is None:
         import firebase_admin
 
         firebase_admin.initialize_app(
@@ -36,9 +38,17 @@ async def verify_login(body: AuthRequest):
         if not body.firebase_id_token or body.otp is not None:
             raise HTTPException(401, "Firebase ID token required")
         try:
-            claims = await asyncio.to_thread(
-                auth.verify_id_token, body.firebase_id_token, check_revoked=True
-            )
+            if local_admin is None:
+                claims = await asyncio.to_thread(
+                    auth.verify_id_token, body.firebase_id_token, check_revoked=True
+                )
+            else:
+                result = await asyncio.to_thread(local_admin, "verify", proof=body.firebase_id_token)
+                if result["status"] == "invalid":
+                    raise HTTPException(401, "Verification failed")
+                if result["status"] != "ok":
+                    raise HTTPException(503, "Verification temporarily unavailable")
+                claims = result["claims"]
         except (
             auth.InvalidIdTokenError,
             auth.RevokedIdTokenError,
@@ -64,6 +74,13 @@ async def verify_login(body: AuthRequest):
 async def push(token: str | None, data: dict[str, str]) -> bool:
     if not settings.firebase_enabled or not token:
         return False
+    if local_admin is not None:
+        result = await asyncio.to_thread(
+            local_admin, "send", registration=token, event_id=data["event_id"]
+        )
+        if result["status"] == "expired":
+            raise ExpiredDevice
+        return result["status"] == "ok"
     from datetime import timedelta
 
     from firebase_admin import messaging
