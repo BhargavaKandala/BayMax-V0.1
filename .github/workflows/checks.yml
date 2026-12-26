@@ -1,0 +1,46 @@
+name: BayMax checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install isolated test dependencies
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt -r backend/requirements-firebase.txt
+          npm ci --prefix mobile --no-fund
+      - name: Check server and test SQLite
+        working-directory: backend
+        run: |
+          .venv/bin/ruff check app tests pilot.py
+          .venv/bin/python -m pytest -q
+      - name: Run mobile tests and API integration
+        working-directory: mobile
+        run: |
+          npm run typecheck
+          npm test
+          npm run test:api
+      - name: Check Firebase helpers without a live project
+        run: |
+          node --check firebase/connect.cjs
+          node --check firebase/pilot.cjs
