@@ -2,7 +2,9 @@
 
 The pilot uses the Android app, a local API on the Windows PC, and Google’s Firebase services. The API listens only on `127.0.0.1:8083`. Phones reach it over USB and need internet access for Firebase. Use test devices, authorized numbers and fictional profiles. No public API is hosted.
 
-The [Cloud project](https://console.cloud.google.com/home/dashboard?project=baymax-3a087) is `baymax-3a087` (number `551474206367`). The Android package is `in.medsociete.companion`. The management, Identity Toolkit and Cloud Messaging APIs are enabled. FCM accepted a validation-only request. The Android app and both pilot signing fingerprints are registered. Phone sign-in, billing status and physical device delivery require separate checks.
+The [Firebase project](https://console.firebase.google.com/project/baymax-3a087/authentication) is `baymax-3a087` (number `551474206367`). The Android package `in.medsociete.companion` and the pilot certificate’s SHA-1 and SHA-256 fingerprints are registered. Phone sign-in is enabled with India as the only SMS destination. Android app verification uses [Play Integrity](https://developer.android.com/google/play/integrity/terms) with a [reCAPTCHA fallback](https://firebase.google.com/docs/auth/android/phone-auth).
+
+**Start with the [no-cost check](#local-verification-without-sms).** The pilot API reached Firebase Authentication and FCM passed validation-only requests. No real SMS or device notification was sent. The [device checks](CHECKS.md) remain open. Real verification SMS requires [Blaze billing](https://firebase.google.com/docs/auth/limits).
 
 ## Connect the existing project
 
@@ -73,11 +75,15 @@ Install the verified pilot APK on authorized ARM64 test phones with Google Play 
 
 ## Local verification without SMS
 
-Install the development and Firebase requirements. From the project root, use the emulator-only project ID below. The test refuses live projects and verifies sign-in, profile creation and rejection of incorrect or disabled identities.
+With the [backend virtual environment](backend/README.md) and Firebase CLI installed, run these commands from the project root. No Firebase login, billing account, Android hardware or production configuration is required.
 
 ```powershell
 .\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt -r backend\requirements-firebase.txt
-& 'D:\MedSocieteBuild\firebase-cli\node_modules\.bin\firebase.cmd' emulators:exec --only auth --project demo-medsociete --config firebase.json 'backend\.venv\Scripts\python.exe backend\verify_firebase.py'
+.\test-firebase.ps1
 ```
+
+The test accepts only the local Auth emulator on `127.0.0.1:9099` and project `demo-medsociete`. It rejects incorrect codes, signs in two fictional users and links them in a temporary database. The API builds an Android SOS message. The test intercepts the SDK send, checks that the payload contains only an event ID and verifies that only the recipient can fetch the event. A display receipt and a person's confirmation are checked separately.
+
+To run it on GitHub, choose **Actions → BayMax checks → Run workflow**. Open the **verify** job and expand **Test phone sign-in and simulated SOS push without SMS**. A pass confirms the local flow. Only a physical device can confirm delivery to its notification tray.
 
 See [verification results](CHECKS.md) for coverage and outstanding device checks.

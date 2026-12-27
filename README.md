@@ -4,11 +4,11 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Start here](docs/wiki/Home.md) · [Sprint 2](docs/wiki/Sprint-2.md) · [Learn GitHub](docs/wiki/GitHub-learning-plan.md) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 2](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-2) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
-To initialize a fresh [GitHub Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki), create the first page with the title **Home** and the text **BayMax**. Run `.\publish-wiki.ps1 -Preview` to review the three pages locally or `.\publish-wiki.ps1` to publish them. The publisher stops if a destination already has other content.
+For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
 
 ## What changed in Sprint 2
 
@@ -21,7 +21,9 @@ To initialize a fresh [GitHub Wiki](https://github.com/BhargavaKandala/BayMax-V0
 
 ## Firebase pilot
 
-The [Firebase setup guide](FIREBASE.md) covers the Cloud project, Android signing certificate, phone provider, push delivery, the separate USB API and remaining activation checks. The original offline APK and browser preview always use demo sign-in. They cannot send real verification messages.
+Phone sign-in is enabled for India. The [USB pilot](FIREBASE.md) uses a separate API on the development PC. The browser preview and standalone demo use local sign-in. Real SMS and background delivery to a phone still need device testing.
+
+For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencies](FIREBASE.md#local-verification-without-sms). You can also open [BayMax checks](https://github.com/BhargavaKandala/BayMax-V0.1/actions/workflows/checks.yml), choose **Run workflow** on **main**, then expand **Test phone sign-in and simulated SOS push without SMS**. This exercise uses two fictional accounts and sends no messages.
 
 ## Try it on Android
 

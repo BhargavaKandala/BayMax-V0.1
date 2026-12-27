@@ -32,7 +32,7 @@ jobs:
       - name: Check server and test SQLite
         working-directory: backend
         run: |
-          .venv/bin/ruff check app tests pilot.py
+          .venv/bin/ruff check app tests pilot.py verify_firebase.py
           .venv/bin/python -m pytest -q
       - name: Run mobile tests and API integration
         working-directory: mobile
@@ -44,3 +44,8 @@ jobs:
         run: |
           node --check firebase/connect.cjs
           node --check firebase/pilot.cjs
+      - name: Install the local Firebase emulator
+        run: npm install --prefix "$RUNNER_TEMP/firebase" --no-audit --no-fund firebase-tools@16.0.1
+      - name: Test phone sign-in and simulated SOS push without SMS
+        shell: pwsh
+        run: ./test-firebase.ps1 -FirebaseCli "$env:RUNNER_TEMP/firebase/node_modules/.bin/firebase"

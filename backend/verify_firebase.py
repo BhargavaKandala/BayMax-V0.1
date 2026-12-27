@@ -1,8 +1,11 @@
-"""Exercise the real Firebase Auth SDK and API with the local Firebase Auth emulator only."""
+"""Verify two phone logins and a family alert locally. Never transmit an FCM message."""
 
 import asyncio
 import os
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
+from uuid import UUID
 
 HOST = "127.0.0.1:9099"
 PROJECT = "demo-medsociete"
@@ -21,9 +24,75 @@ os.environ.update(
 os.environ.pop("DEV_OTP", None)
 
 
+async def phone_proof(emulator, phone):
+    route = "/identitytoolkit.googleapis.com/v1/accounts:"
+    start = await emulator.post(route + "sendVerificationCode?key=demo", json={"phoneNumber": phone})
+    start.raise_for_status()
+    codes = await emulator.get(f"/emulator/v1/projects/{PROJECT}/verificationCodes")
+    codes.raise_for_status()
+    session = start.json()["sessionInfo"]
+    record = next(r for r in codes.json()["verificationCodes"] if r["sessionInfo"] == session)
+    code = record["code"]
+    wrong = str((int(code[0]) + 1) % 10) + code[1:]
+    endpoint = route + "signInWithPhoneNumber?key=demo"
+    rejected = await emulator.post(endpoint, json={"sessionInfo": session, "code": wrong})
+    assert rejected.status_code == 400
+    proof = await emulator.post(endpoint, json={"sessionInfo": session, "code": code})
+    proof.raise_for_status()
+    return proof.json()
+
+
+async def profile(api, login, role):
+    verified = await api.post("auth/verify-otp", json=login)
+    assert verified.status_code == 200, verified.status_code
+    headers = {"Authorization": "Bearer " + verified.json()["access_token"]}
+    result = await api.post(
+        "profiles/setup",
+        headers=headers,
+        json={"role": role, "full_name": "Local Demo", "preferred_language": "en-IN"},
+    )
+    assert result.status_code == 200
+    return headers, result.json()["user"]
+
+
+async def family_alert(api, elder, invite, carer, send):
+    joined = await api.post(
+        "care-links/join", headers=carer, json={"invite_code": invite, "relationship": "Son"}
+    )
+    assert joined.status_code == 200
+    device = await api.post(
+        "profiles/device", headers=carer, json={"fcm_token": "local-only-test-device"}
+    )
+    assert device.status_code == 200
+    response = await api.post("sos", headers=elder, json={})
+    assert response.status_code == 200
+    request = response.json()["requests"][0]
+    assert (await api.post("sos", headers=elder, json={})).json() == response.json()
+    send.assert_called_once()
+    message = send.call_args.args[0]
+    assert message.token == "local-only-test-device"
+    assert message.android.priority == "high" and message.android.ttl == timedelta(minutes=10)
+    assert message.notification is None
+    event_id = str(UUID(message.data["event_id"]))
+    assert message.data == {"event_id": event_id}
+    path = "inbox/" + event_id
+    assert (await api.get(path, headers=elder)).status_code == 404
+    event = (await api.get(path, headers=carer)).json()
+    assert event["type"] == "SOS" and event["event_id"] == event_id
+    assert set(event) == {"event_id", "recipient_id", "type", "expires_at"}
+    [active] = (await api.get("sos", headers=carer)).json()["requests"]
+    assert active["id"] == request["id"]
+    displayed = await api.post(path + "/ack", headers=carer)
+    assert displayed.is_success
+    assert not (await api.get("sos", headers=elder)).json()["requests"][0]["seen"]
+    seen = await api.post("sos/" + request["id"] + "/seen", headers=carer)
+    assert seen.status_code == 200
+    assert (await api.get("sos", headers=elder)).json()["requests"][0]["seen"]
+
+
 async def check():
     import firebase_admin
-    from firebase_admin import auth
+    from firebase_admin import auth, messaging
     from httpx import ASGITransport, AsyncClient
 
     from app.core.config import settings
@@ -36,54 +105,41 @@ async def check():
     settings.dev_otp = None
     settings.firebase_enabled = True
     phone = "+919000000009"
+    other = "+919000000008"
     try:
         async with AsyncClient(base_url="http://" + HOST, trust_env=False) as emulator:
-            route = "/identitytoolkit.googleapis.com/v1/accounts:"
-            start = await emulator.post(
-                route + "sendVerificationCode?key=demo", json={"phoneNumber": phone}
-            )
-            start.raise_for_status()
-            codes = await emulator.get(f"/emulator/v1/projects/{PROJECT}/verificationCodes")
-            codes.raise_for_status()
-            record = next(
-                r
-                for r in codes.json()["verificationCodes"]
-                if r["sessionInfo"] == start.json()["sessionInfo"]
-            )
-            proof = await emulator.post(
-                route + "signInWithPhoneNumber?key=demo",
-                json={"sessionInfo": record["sessionInfo"], "code": record["code"]},
-            )
-            proof.raise_for_status()
-            result = proof.json()
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test/api/v1/") as api:
-            login = {"phone_number": phone, "firebase_id_token": result["idToken"]}
-            verified = await api.post("auth/verify-otp", json=login)
-            assert verified.status_code == 200, verified.status_code
-            headers = {"Authorization": "Bearer " + verified.json()["access_token"]}
-            profile = await api.post(
-                "profiles/setup",
-                headers=headers,
-                json={"role": "ELDER", "full_name": "Local Demo", "preferred_language": "en-IN"},
-            )
-            assert profile.status_code == 200
-            assert (
-                await api.post("auth/verify-otp", json={**login, "phone_number": "+919000000008"})
-            ).status_code == 401
-            assert (
-                await api.post("auth/verify-otp", json={"phone_number": phone, "otp": "123456"})
-            ).status_code == 401
-            assert (
-                await api.post("auth/verify-otp", json={**login, "otp": "123456"})
-            ).status_code == 401
-            await asyncio.to_thread(auth.update_user, result["localId"], disabled=True)
-            assert (await api.post("auth/verify-otp", json=login)).status_code == 401
-            print(
-                "Firebase emulator passed phone exchange, profile setup, wrong number, demo code, mixed proof and disabled user checks."
-            )
+            result = await phone_proof(emulator, phone)
+            family = await phone_proof(emulator, other)
+        # Exercise the actual message builder. Only the SDK network send is replaced.
+        with patch.object(messaging, "send", return_value="local-only") as send:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test/api/v1/"
+            ) as api:
+                login = {"phone_number": phone, "firebase_id_token": result["idToken"]}
+                elder, user = await profile(api, login, "ELDER")
+                carer, _ = await profile(
+                    api, {"phone_number": other, "firebase_id_token": family["idToken"]}, "CARETAKER"
+                )
+                await family_alert(api, elder, user["invite_code"], carer, send)
+                await reject_invalid(api, login, other, result["localId"], auth)
+                print("Passed two emulator phone logins, invalid proofs and disabled account checks.")
+                print(
+                    "Passed simulated FCM, private SOS retrieval and separate display and seen checks."
+                )
     finally:
         await engine.dispose()
         firebase_admin.delete_app(fb)
+
+
+async def reject_invalid(api, login, other, uid, auth):
+    for invalid in [
+        {**login, "phone_number": other},
+        {"phone_number": login["phone_number"], "otp": "123456"},
+        {**login, "otp": "123456"},
+    ]:
+        assert (await api.post("auth/verify-otp", json=invalid)).status_code == 401
+    await asyncio.to_thread(auth.update_user, uid, disabled=True)
+    assert (await api.post("auth/verify-otp", json=login)).status_code == 401
 
 
 if __name__ == "__main__":
