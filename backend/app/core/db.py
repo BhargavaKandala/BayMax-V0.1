@@ -2,10 +2,11 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import event, text
+from sqlalchemy import event, inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
+from app.core.history_upgrade import seed_history
 from app.models.tables import Base
 
 engine = create_async_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
@@ -25,7 +26,10 @@ if is_sqlite:
 async def create_local_tables():
     if is_sqlite:
         async with engine.begin() as conn:
+            existing = await conn.run_sync(lambda sync: inspect(sync).get_table_names())
             await conn.run_sync(Base.metadata.create_all)
+            if "alerts" in existing and "alert_history" not in existing:
+                await conn.run_sync(seed_history)
 
 
 async def session() -> AsyncIterator[AsyncSession]:

@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from app.api.v1.profiles import new_code
 from app.core.auth import Current, limiter
 from app.core.db import DB, lock_writes
-from app.models.tables import Alert, CareLink, DoseLog, User
+from app.models.tables import Alert, AlertHistory, CareLink, DoseLog, User
 from app.schemas.dto import (
     Alerts,
     AlertView,
@@ -145,7 +145,8 @@ async def alerts(actor: Current, db: DB) -> Alerts:
         select(Alert, DoseLog, User)
         .join(DoseLog, DoseLog.id == Alert.dose_log_id)
         .join(User, User.id == DoseLog.elder_id)
-        .join(CareLink, (CareLink.elder_id == User.id) & (CareLink.caretaker_id == actor.id))
+        .join(AlertHistory, AlertHistory.alert_id == Alert.id)
+        .join(CareLink, CareLink.id == AlertHistory.link_id)
         .where(Alert.caretaker_id == actor.id)
         .order_by(Alert.created_at.desc())
         .limit(100)

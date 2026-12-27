@@ -30,4 +30,4 @@ A doctor can participate only as an invited care-circle contact with that role's
 
 ## Next sprint
 
-Start with MS-107. Record delivery failures and let the caretaker return a call from the alert history. Review consent, escalation preferences and retention before extending access to clinicians. Keep identifiers, screenshots of private data and verification codes out of issues and logs.
+Continue with [Sprint 3](Sprint-3.md) to inspect delivery failures and return a call from the alert history. Review consent, escalation preferences and retention before extending access to clinicians. Keep identifiers, screenshots of private data and verification codes out of issues and logs.

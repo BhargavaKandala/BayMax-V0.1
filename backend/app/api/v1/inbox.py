@@ -9,7 +9,7 @@ from app.core.auth import Current
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
 from app.core.notifications import eligible
-from app.models.tables import Alert, PushJob
+from app.models.tables import Alert, AlertHistory, PushJob
 
 router = APIRouter(prefix="/inbox", tags=["In-app delivery"])
 
@@ -55,7 +55,10 @@ async def acknowledge(event_id: UUID, actor: Current, db: DB):
         select(PushJob).filter_by(id=event_id, recipient_id=actor.id).with_for_update()
     )
     # Replaying an acknowledgement and acknowledging an unknown ID look identical.
-    if job:
+    if job and await eligible(db, job):
+        receipt = await db.get(AlertHistory, job.id)
+        if receipt and not receipt.displayed_at:
+            receipt.displayed_at = utcnow()
         if job.alert_id and (alert := await db.get(Alert, job.alert_id)):
             alert.delivered_at = utcnow()
         if job.payload["type"] == "SOS":

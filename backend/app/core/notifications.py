@@ -8,10 +8,28 @@ from app.core import firebase
 from app.core.config import IST, utcnow
 from app.core.db import DB, Session
 from app.core.schedule import make_slot, times_for
-from app.models.tables import Alert, CareLink, DoseLog, Medication, PushJob, User
+from app.models.tables import Alert, AlertHistory, CareLink, DoseLog, Medication, PushJob, User
 
 # SQLite development uses one process. PostgreSQL additionally locks each job.
 _in_flight: set[UUID] = set()
+HISTORY_WINDOW = timedelta(days=30)
+
+
+async def track(db: DB, event_id: UUID, link: CareLink):
+    """Keep delivery metadata separate from the short-lived notification payload."""
+    await db.flush()
+    job = await db.get(PushJob, event_id)
+    device = await db.scalar(select(User.fcm_token).filter_by(id=link.caretaker_id))
+    db.add(
+        AlertHistory(
+            id=event_id,
+            link_id=link.id,
+            alert_id=job.alert_id,
+            expires_at=job.expires_at,
+            failure=None if device else "NO_DEVICE",
+            failed_at=None if device else utcnow(),
+        )
+    )
 
 
 def enqueue(
@@ -67,9 +85,12 @@ async def eligible(db: DB, job: PushJob) -> bool:
         dose = await db.get(DoseLog, alert.dose_log_id) if alert else None
         if not dose or dose.status != "MISSED":
             return False
+        receipt = await db.get(AlertHistory, job.id)
+        if not receipt:
+            return False
         allowed = await db.scalar(
             select(CareLink.notify_missed_dose).filter_by(
-                elder_id=dose.elder_id, caretaker_id=job.recipient_id
+                id=receipt.link_id, elder_id=dose.elder_id, caretaker_id=job.recipient_id
             )
         )
         if not allowed:
@@ -114,24 +135,42 @@ async def deliver(job_id: UUID) -> bool:
             )
             if not job or job.payload.get("_accepted") or job.payload.get("_displayed"):
                 return False
+            receipt = await db.get(AlertHistory, job.id)
             if not await eligible(db, job):
+                if receipt and job.expires_at > utcnow():
+                    receipt.closed_at = utcnow()
                 await db.delete(job)
                 return False
             user = await db.get(User, job.recipient_id)
             token = user.fcm_token
+            if not token:
+                if receipt and not receipt.failure:
+                    receipt.failure = "NO_DEVICE"
+                    receipt.failed_at = utcnow()
+                return False
+            if receipt:
+                receipt.attempts += 1
             try:
                 accepted = await firebase.push(token, job.payload)
             except firebase.ExpiredDevice:
+                if receipt:
+                    receipt.failure = "INVALID_DEVICE"
+                    receipt.failed_at = utcnow()
                 # A concurrent registration may already have replaced this token.
                 await db.execute(
                     update(User).filter_by(id=user.id, fcm_token=token).values(fcm_token=None)
                 )
                 return False
             if accepted:
+                if receipt:
+                    receipt.accepted_at = utcnow()
                 # Persist the receipt until client acknowledgement or expiry.
                 # A provider acceptance alone is not a device acknowledgement.
                 job.payload = {**job.payload, "_accepted": "1"}
                 return True
+            if receipt:
+                receipt.failure = "SEND_FAILED"
+                receipt.failed_at = utcnow()
             return False
     finally:
         _in_flight.discard(job_id)
@@ -140,6 +179,7 @@ async def deliver(job_id: UUID) -> bool:
 async def drain():
     async with Session() as db, db.begin():
         await db.execute(delete(PushJob).where(PushJob.expires_at <= utcnow()))
+        await db.execute(delete(AlertHistory).where(AlertHistory.created_at < utcnow() - HISTORY_WINDOW))
         ids = (
             await db.scalars(
                 select(PushJob.id)

@@ -10,8 +10,8 @@ from sqlalchemy import select
 from app.core.auth import Current, limiter
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
-from app.core.notifications import deliver, eligible
-from app.models.tables import CareLink, PushJob, User
+from app.core.notifications import deliver, eligible, track
+from app.models.tables import AlertHistory, CareLink, PushJob, User
 
 router = APIRouter(prefix="/sos", tags=["Care circle help"])
 
@@ -105,6 +105,7 @@ async def start(body: Request, actor: Current, db: DB, tasks: BackgroundTasks):
             payload["location"] = {k: round(v, 4) for k, v in body.location.model_dump().items()}
         job = PushJob(id=event_id, recipient_id=link.caretaker_id, payload=payload, expires_at=expires)
         db.add(job)
+        await track(db, event_id, link)
         jobs.append(job)
     await db.commit()
     for job in jobs:
@@ -120,6 +121,9 @@ async def acknowledge(request_id: UUID, actor: Current, db: DB):
     for job in await active(db, actor, lock=True):
         if job.payload["request_id"] == str(request_id):
             job.payload = {**job.payload, "_seen": True, "_displayed": True}
+            receipt = await db.get(AlertHistory, job.id)
+            if receipt and not receipt.seen_at:
+                receipt.seen_at = utcnow()
             await db.commit()
             return {"status": "SEEN"}
     raise HTTPException(404, "Request unavailable")
@@ -132,6 +136,9 @@ async def close(request_id: UUID, actor: Current, db: DB):
     await lock_writes(db)
     for job in await active(db, actor, lock=True):
         if job.payload["request_id"] == str(request_id):
+            receipt = await db.get(AlertHistory, job.id)
+            if receipt:
+                receipt.closed_at = utcnow()
             await db.delete(job)
     await db.commit()
     return {"status": "CLOSED"}

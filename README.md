@@ -4,13 +4,21 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 2](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-2) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 3](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-3) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
 
-## What changed in Sprint 2
+## Sprint 3 · Caregiver follow-up
+
+Open the **Alerts** bell on a linked caregiver account. **All** shows the past 30 days of SOS and missed-dose alerts. **Push issues** keeps the most recent failure visible even after recovery. **No answer** lists callbacks still waiting for a conversation.
+
+Select **Call back** to review attempts and open the system dialer. After the call, choose **Spoke with them** or **No one answered**. Outcomes are manual. The app never places a call automatically. **Settings** on the Alerts screen opens quiet hours and missed-dose preferences.
+
+See the [walkthrough with screenshots](docs/wiki/Sprint-3.md). Run the [database upgrade](backend/README.md#postgresql-and-firebase) before starting the updated API on PostgreSQL. SQLite runs the local upgrade at startup.
+
+## Sprint 2 · Reminders and SOS
 
 - A pending Android dose gets follow-ups at two and four minutes. Recording or snoozing changes the next reminder. The existing five-minute missed-dose check continues on the server.
 - In a linked elder account, hold **SOS** for three seconds to send a ten-minute help request without location. Tap once to review the call option or add a single location reading. A recipient can explicitly mark the request seen.
@@ -27,7 +35,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.76 MB) on a 64-bit ARM Android phone. The target devices run Android 10 or later. The test build uses a development signing key and includes its own app bundle. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.78 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 3. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.

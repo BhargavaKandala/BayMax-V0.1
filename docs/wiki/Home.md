@@ -4,6 +4,7 @@ BayMax helps an elder remember medicines and keep family informed. Start with fi
 
 | Where to start | What you will do |
 | --- | --- |
+| [Sprint 3](Sprint-3.md) | Review SOS and missed-dose alerts, inspect failed pushes and record a callback. |
 | [Sprint 2](Sprint-2.md) | Walk through a care circle, a missed reminder and a request for help. |
 | [GitHub learning plan](GitHub-learning-plan.md) | Use the ten tabs of this repository to develop one small improvement. |
 | [First local run](https://github.com/BhargavaKandala/BayMax-V0.1#try-it-on-windows) | Run the preview on Windows and create two fictional profiles. |
@@ -16,5 +17,6 @@ BayMax helps an elder remember medicines and keep family informed. Start with fi
 2. Add one fictional medicine and copy the elder's six-digit invite. The demo verification code is 123456. The invite is separate.
 3. Join the care circle from the other window. Choose **Send gentle reminder** and check the elder window.
 4. Tap the elder’s SOS button briefly to review the options. Choose **Send SOS without location**. On the caretaker dashboard, acknowledge it. Watch the elder’s status change, then end the request.
+5. Open the caregiver’s **Alerts** bell. Choose **Push issues** and **Call back**. With fictional numbers, skip the dialer and simulate the result using **No one answered**. The [Sprint 3 guide](Sprint-3.md) shows how to finish the follow-up.
 
 Use the [source tree](https://github.com/BhargavaKandala/BayMax-V0.1) for the code. The guide is also kept in [docs/wiki](https://github.com/BhargavaKandala/BayMax-V0.1/tree/main/docs/wiki) so edits can go through review.

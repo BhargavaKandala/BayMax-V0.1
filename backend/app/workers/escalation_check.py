@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.core.config import IST, utcnow
 from app.core.db import Session, create_local_tables, engine, lock_writes
-from app.core.notifications import drain, enqueue
+from app.core.notifications import drain, enqueue, track
 from app.core.schedule import make_slot, times_for
 from app.models.tables import Alert, CareLink, DoseLog, Medication, User
 
@@ -76,7 +76,7 @@ async def check(now: datetime | None = None) -> int:
                         )
                         db.add(alert)
                         await db.flush()
-                        enqueue(
+                        event = enqueue(
                             db,
                             link.caretaker_id,
                             "MISSED_DOSE",
@@ -88,6 +88,7 @@ async def check(now: datetime | None = None) -> int:
                             scheduled_time=when.strftime("%H:%M"),
                             med_name=med.name,
                         )
+                        await track(db, event, link)
         await db.commit()
     return created
 

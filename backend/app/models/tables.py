@@ -135,6 +135,30 @@ class Alert(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
+class AlertHistory(Base):
+    """One receipt per care link and event. The original queue entry can expire."""
+
+    __tablename__ = "alert_history"
+    id: Mapped[UUID] = mapped_column(sa.Uuid, primary_key=True)
+    link_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("care_links.id", ondelete="CASCADE"), index=True
+    )
+    alert_id: Mapped[UUID | None] = mapped_column(
+        sa.ForeignKey("alerts.id", ondelete="CASCADE"), unique=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    failure: Mapped[str | None] = mapped_column(sa.String(24))
+    failed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    displayed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    callback: Mapped[str | None] = mapped_column(sa.String(16))
+    callback_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
 class PushJob(Base):
     __tablename__ = "push_jobs"
     id: Mapped[UUID] = uid()

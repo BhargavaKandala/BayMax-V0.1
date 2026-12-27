@@ -89,6 +89,11 @@ async function main() {
       await p.getByText('100%', { exact: true }).last().waitFor();
     }
     console.log('The late confirmation cleared the active alert and updated the family view.');
+    await p.getByRole('button', { name: 'Alerts', exact: true }).last().click();
+    await p.getByText(/Dose recorded later/).last().waitFor();
+    await click('Call back');
+    await p.getByText('Open dialer', { exact: true }).last().waitFor();
+    console.log('History retained the late confirmation and a callback option. No call placed.');
   } finally {
     await browser.close();
   }

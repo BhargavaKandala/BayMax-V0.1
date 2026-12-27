@@ -64,7 +64,10 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `POST /sync/batch` | Apply a batch atomically and return authorized schedules and recent dose logs. An empty body object pulls updates. |
 | `GET /elders/{elder_id}/today` | Show the current schedule with per-dose status and the percentage of all scheduled doses marked taken. Optional date parameter in YYYY-MM-DD format. |
 | `POST /elders/{elder_id}/nudge` | Request a reminder for a dose on today's schedule. An accepted FCM request returns `NUDGE_SENT`. Pending requests return `NUDGE_QUEUED`. |
-| `GET /alerts` | Return the caretaker's 100 latest missed-dose events. |
+| `GET /alerts` | Return up to 100 recent missed-dose events for current care links. |
+| `GET /alert-history` | Page through SOS and missed-dose history. Choose `view=all`, `view=failures` or `view=followup`. Supply the previous page's `next` ID as `before`. The limit is 1–50, default 15. |
+| `GET /alert-history/{event_id}/contact` | Check current access and obtain the elder's name and validated phone number for the dialer. |
+| `PATCH /alert-history/{event_id}/callback` | Send `{"outcome":"REACHED"}` or `{"outcome":"NO_ANSWER"}` to record the latest caregiver report. Replaying the same value preserves its timestamp. |
 | `GET /inbox`, `GET /inbox/{event_id}`, `POST /inbox/{event_id}/ack` | Retrieve the signed-in recipient's current notices or resolve a single push reference. Acknowledgements are idempotent. |
 | `POST /sos`, `GET /sos` | Create or view current help requests. Only an elder can start one. Location is optional. |
 | `POST /sos/{request_id}/seen`, `DELETE /sos/{request_id}` | A recipient acknowledges the request or the sender ends it. A displayed notification alone never marks it seen. |
@@ -80,6 +83,14 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 - Data-only Android FCM messages contain an opaque event ID. Authenticated retrieval supplies the current details to the intended recipient. The push queue expires nudges and missed alerts after ten minutes and schedule refresh requests after one hour. Failed requests retry once per worker pass. Accepted requests remain available for device acknowledgement without repeated pushes. A stale registration is cleared only if the stored token has not already changed.
 - Both delivery paths recheck the current medicine, schedule, care link and dose before returning an alert or nudge. In local mode the active client polls every four seconds and clears stale notices on the next successful poll. Missed events remain in the caretaker's history after a late confirmation.
 - If an elder is offline, the server can alert before receiving a local confirmation. Alerts indicate an absent log. They do not establish whether someone took a medicine. Confirm status before acting.
+
+### History and retention
+
+Migration `0002` creates `alert_history`. The SQLite preview and USB pilot create and seed it on first upgrade. Existing missed-dose records from the last 30 days are imported only if they belong to the current link period. Active SOS jobs are matched by exact link ID. Historical receipts without a timestamp remain unconfirmed.
+
+The API filters history to the last 30 days. The worker prunes older history rows. Deleting a link cascades to its history and prevents a later invitation from revealing old alerts. This retention window applies to the new table only. Dose logs and existing alert records follow their own lifecycle. The history row stores neither coordinates nor phone numbers. The list includes names and dose details and requires an authenticated caregiver.
+
+Each eligible push attempt increments the count. A missing device has zero attempts at creation. A stale token or an unsuccessful send records a reason and time. The last failure remains discoverable after recovery. A callback result is independent of push status and SOS acknowledgement.
 
 ## Deployment limits
 

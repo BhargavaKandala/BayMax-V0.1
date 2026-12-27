@@ -23,6 +23,7 @@
     "postinstall": "node plugins/offline-voice.js",
     "test:browser": "node tests/browser.cjs",
     "test:escalation": "node tests/escalation.cjs",
+    "test:history": "node tests/history.cjs",
     "test:languages": "node tests/languages.cjs",
     "test:api": "tsx --test tests/api.contract.ts",
     "ios": "expo run:ios"

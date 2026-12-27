@@ -109,6 +109,29 @@ async function main() {
     await click(elder, 'End this SOS');
     await text(carer, 'SOS seen by a contact').waitFor({ state: 'hidden', timeout: 12000 });
     console.log('SOS review, linked delivery, human acknowledgement and closure passed');
+    await button(carer, 'Alerts');
+    await text(carer, 'SOS ended').waitFor();
+    await text(carer, 'Marked as seen').waitFor();
+    await button(carer, 'Push issues');
+    await text(carer, 'No device was registered for push.').waitFor();
+    if (process.env.MS_SCREENSHOTS) await carer.screenshot({ path: 'tmp/history.png' });
+    await button(carer, 'Call back');
+    await text(carer, 'Open dialer').waitFor();
+    if (process.env.MS_SCREENSHOTS)
+      await carer.screenshot({ path: 'tmp/callback.png', animations: 'disabled' });
+    // A synthetic outcome exercises persistence. Never hand a number to the OS here.
+    await button(carer, 'No one answered');
+    await carer.getByText(/^No one answered ·/).last().waitFor();
+    await button(carer, 'No answer');
+    await button(carer, 'Call back');
+    await button(carer, 'Spoke with them');
+    await text(carer, 'No alerts match this filter.').waitFor();
+    await button(carer, 'All');
+    await carer.getByText(/^Spoke with them ·/).last().waitFor();
+    await carer.reload();
+    await carer.getByText(/^Spoke with them ·/).last().waitFor();
+    await button(carer, 'Back');
+    console.log('SOS history, missing push device, manual callbacks, filters and reload passed');
     await elder.context().setOffline(true);
     await elder.reload();
     await text(elder, 'Yes, I took it').waitFor();
@@ -151,6 +174,7 @@ async function main() {
       .last()
       .waitFor({ timeout: 16000 });
     await button(carer, 'Alerts');
+    await click(carer, 'Settings');
     await click(carer, 'Quiet hours');
     await click(carer, 'Save');
     await text(carer, 'Saved').waitFor();

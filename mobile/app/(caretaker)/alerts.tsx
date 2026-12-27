@@ -1,23 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { View, Linking } from 'react-native';
+import React, { useState } from 'react';
+import { View } from 'react-native';
 import { router } from 'expo-router';
-import { Phone, Bell } from 'lucide-react-native';
+import { Bell } from 'lucide-react-native';
 import { useApp } from '@/state';
 import { Page, Card, Row, Button, Label, Chip, Notice, Field } from '@/ui';
-import { C } from '@/theme/tokens';
 import { type Link, api } from '@/services/apiClient';
 import { useLinks } from '@/family';
 import { HelpCards } from '@/Help';
-import { timeLabel } from '@/db/repository';
+import { AlertHistory } from '@/AlertHistory';
 
-type Alert = {
-  id: string;
-  phone_number: string;
-  elder_name: string;
-  med_name: string;
-  scheduled_date: string;
-  scheduled_time: string;
-};
 function Preferences({ link }: { link: Link }) {
   const { t } = useApp();
   const [notify, setNotify] = useState(link.notify_missed_dose);
@@ -77,56 +68,23 @@ function Preferences({ link }: { link: Link }) {
 export default function Alerts() {
   const { t } = useApp();
   const { links } = useLinks();
-  const [alerts, setAlerts] = useState<Alert[] | null>(null),
-    [error, fail] = useState(false);
-  useEffect(() => {
-    const refresh = () =>
-      api<{ alerts: Alert[] }>('/alerts')
-        .then((r) => {
-          setAlerts(r.alerts);
-          fail(false);
-        })
-        .catch(() => fail(true));
-    void refresh();
-    const timer = setInterval(refresh, 30000);
-    return () => clearInterval(timer);
-  }, []);
+  const [settings, toggle] = useState(false);
   return (
     <Page title={t('alerts')} back={() => router.replace('/dashboard')}>
       <HelpCards />
-      {error && <Notice text={t('onlineRequired')} />}
-      {alerts && !alerts.length && <Label>{t('noAlerts')}</Label>}
-      {alerts?.map((a) => (
-        <Card key={a.id}>
-          <Label color={C.red} bold>
-            {a.scheduled_date}
-          </Label>
-          <Label>
-            {t('missedMessage', {
-              name: a.elder_name,
-              medicine: a.med_name,
-              time: timeLabel(a.scheduled_time),
-            })}
-          </Label>
-          <Button
-            kind="outline"
-            title={t('call') + ' ' + a.elder_name}
-            icon={Phone}
-            onPress={() => Linking.openURL('tel:' + a.phone_number).catch(() => fail(true))}
-          />
-        </Card>
-      ))}
       {!!links?.length && (
-        <Row>
-          <Bell color={C.teal} />
-          <Label size={21} heavy>
-            {t('settings')}
-          </Label>
-        </Row>
+        <Button
+          kind="soft"
+          icon={Bell}
+          title={t(settings ? 'alertHistory' : 'settings')}
+          onPress={() => toggle(!settings)}
+        />
       )}
-      {links?.map((l) => (
-        <Preferences key={l.link_id} link={l} />
-      ))}
+      {settings && links?.length ? (
+        links.map((l) => <Preferences key={l.link_id} link={l} />)
+      ) : (
+        <AlertHistory />
+      )}
     </Page>
   );
 }

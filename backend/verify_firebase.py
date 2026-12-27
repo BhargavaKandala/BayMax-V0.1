@@ -75,6 +75,9 @@ async def family_alert(api, elder, invite, carer, send):
     assert message.notification is None
     event_id = str(UUID(message.data["event_id"]))
     assert message.data == {"event_id": event_id}
+    [accepted] = (await api.get("alert-history", headers=carer)).json()["alerts"]
+    assert accepted["id"] == event_id and accepted["delivery"] == "ACCEPTED"
+    assert accepted["attempts"] == 1 and not accepted["callback"]
     path = "inbox/" + event_id
     assert (await api.get(path, headers=elder)).status_code == 404
     event = (await api.get(path, headers=carer)).json()
@@ -88,6 +91,17 @@ async def family_alert(api, elder, invite, carer, send):
     seen = await api.post("sos/" + request["id"] + "/seen", headers=carer)
     assert seen.status_code == 200
     assert (await api.get("sos", headers=elder)).json()["requests"][0]["seen"]
+    history = "alert-history/" + event_id
+    assert (await api.get(history + "/contact", headers=elder)).status_code == 403
+    assert (await api.get(history + "/contact", headers=carer)).is_success
+    saved = await api.patch(history + "/callback", headers=carer, json={"outcome": "NO_ANSWER"})
+    assert saved.is_success
+    result = await api.get("alert-history?view=followup", headers=carer)
+    [followup] = result.json()["alerts"]
+    assert followup["delivery"] == "SEEN" and followup["displayed_at"]
+    assert followup["callback"] == "NO_ANSWER" and "phone_number" not in followup
+    send.assert_called_once()
+    print("Passed caregiver history, contact permissions and manual callback checks.")
 
 
 async def check():
