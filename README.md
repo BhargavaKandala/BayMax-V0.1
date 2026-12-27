@@ -6,6 +6,10 @@ BayMax pairs offline Android reminders with a family dashboard. The Expo app and
 
 [Start here](docs/wiki/Home.md) · [Sprint 2](docs/wiki/Sprint-2.md) · [Learn GitHub](docs/wiki/GitHub-learning-plan.md) · [Verification](CHECKS.md)
 
+Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
+
+To initialize a fresh [GitHub Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki), create the first page with the title **Home** and the text **BayMax**. Run `.\publish-wiki.ps1 -Preview` to review the three pages locally or `.\publish-wiki.ps1` to publish them. The publisher stops if a destination already has other content.
+
 ## What changed in Sprint 2
 
 - A pending Android dose gets follow-ups at two and four minutes. Recording or snoozing changes the next reminder. The existing five-minute missed-dose check continues on the server.

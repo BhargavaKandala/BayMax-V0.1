@@ -2,6 +2,13 @@
 
 Use this sequence on any project. For this exercise, improve the text explaining that a queued SOS is waiting for a human reply. Use fictional data for every screenshot. Keep keys, phone numbers and medical records out of GitHub.
 
+## Five-minute tour of the first merged change
+
+1. Open [BayMax pull request #1](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1). Find the source branch `automation/baymax-checks` and the destination `main`. The **Merged** label tells you where this change ended up.
+2. Choose [Files changed](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1/files). Find the two automatic triggers in `checks.yml`. One runs when someone proposes a change. The other runs after the change lands on `main`. The third, `workflow_dispatch`, lets a maintainer start a run manually.
+3. Compare the [pull request run](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/51942801223) with the [main branch run](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). Open **verify** in each. Locate the command that tests the API and the command that checks the mobile app.
+4. Explain one thing the green checks demonstrate and one thing they leave open. For example, the checks exercise a synthetic phone sign-in. A separate test still needs a real device and an authorized number.
+
 ## Day 1 · Find and plan the change
 
 **1. [Code](https://github.com/BhargavaKandala/BayMax-V0.1)** — Open `mobile/src/Help.tsx`, search for `sosWaiting`, then open `mobile/src/i18n/en-IN.json`. Use **History** to see how the wording evolved. Click a commit to read its diff. Try **Blame** to see the most recent change to one line.
