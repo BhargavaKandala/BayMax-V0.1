@@ -4,6 +4,7 @@ BayMax helps an elder remember medicines and keep family informed. Start with fi
 
 | Where to start | What you will do |
 | --- | --- |
+| [Sprint 4](Sprint-4.md) | Compare weekly dose records, SOS requests and caregiver follow-up. |
 | [Sprint 3](Sprint-3.md) | Review SOS and missed-dose alerts, inspect failed pushes and record a callback. |
 | [Sprint 2](Sprint-2.md) | Walk through a care circle, a missed reminder and a request for help. |
 | [GitHub learning plan](GitHub-learning-plan.md) | Use the ten tabs of this repository to develop one small improvement. |
@@ -18,5 +19,6 @@ BayMax helps an elder remember medicines and keep family informed. Start with fi
 3. Join the care circle from the other window. Choose **Send gentle reminder** and check the elder window.
 4. Tap the elder’s SOS button briefly to review the options. Choose **Send SOS without location**. On the caretaker dashboard, acknowledge it. Watch the elder’s status change, then end the request.
 5. Open the caregiver’s **Alerts** bell. Choose **Push issues** and **Call back**. With fictional numbers, skip the dialer and simulate the result using **No one answered**. The [Sprint 3 guide](Sprint-3.md) shows how to finish the follow-up.
+6. Return to the dashboard and open **Weekly report**. Select **This week** to see the SOS and callback totals. The [Sprint 4 guide](Sprint-4.md) explains the comparison.
 
 Use the [source tree](https://github.com/BhargavaKandala/BayMax-V0.1) for the code. The guide is also kept in [docs/wiki](https://github.com/BhargavaKandala/BayMax-V0.1/tree/main/docs/wiki) so edits can go through review.

@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import auth, care_links, history, inbox, medications, profiles, sos, sync
+from app.api.v1 import auth, care_links, history, inbox, medications, profiles, sos, sync, weekly
 from app.core.config import settings
 from app.core.db import create_local_tables, engine
 from app.core.firebase import initialize
@@ -59,5 +59,5 @@ async def health():
     return {"status": "ok"}
 
 
-for module in (auth, profiles, care_links, medications, sync, inbox, sos, history):
+for module in (auth, profiles, care_links, medications, sync, inbox, sos, history, weekly):
     app.include_router(module.router, prefix="/api/v1")

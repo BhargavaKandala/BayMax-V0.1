@@ -4,11 +4,17 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 3](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-3) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 4](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-4) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
+
+## Sprint 4 · Weekly reports
+
+Open **Weekly report** on a linked caregiver dashboard. Compare the current and previous weeks, daily records, medicine totals, missed-dose alerts, SOS requests and unanswered calls. The report counts only doses due during the current link. Late records update after sync. See the [walkthrough](docs/wiki/Sprint-4.md) and [sample report](docs/screens/weekly.png).
+
+Reports appear automatically in the app and require a connection. No outbound email, paid service or new database migration is needed.
 
 ## Sprint 3 · Caregiver follow-up
 
@@ -35,7 +41,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.78 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 3. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.79 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 4. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.

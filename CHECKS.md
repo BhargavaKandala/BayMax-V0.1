@@ -4,7 +4,9 @@ Use synthetic profiles for all development and device checks.
 
 ## Local build results
 
-All 29 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database through revision 0002, reversed the migrations and reapplied them. All 25 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+All 32 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database through revision 0002, reversed the migrations and reapplied them. All 25 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+
+Sprint 4 covers Monday rollover across New Year, partial weeks, quiet days, single-day schedules, edits, archives, duplicate confirmations, late sync, current-link boundaries and callback totals. The Firebase emulator verified the report using fictional accounts and a simulated push. The six-language Chrome check opened both week tabs at 360 × 740. A separate populated [sample report](docs/screens/weekly.png) showed 11 of 14 scheduled doses recorded, 79% compared with 71% previously, and one SOS.
 
 Sprint 3 tests cover missing devices, failed sends, expired registrations, successful retries, acknowledgements, late dose entry, pagination, 30-day expiry, link revocation and rejoining. The emulator checked history and callback permissions with two fictional profiles. A mocked dialer checked the destination and rejected a revoked link, a changed session and a malformed number. No real call was placed.
 
@@ -12,7 +14,7 @@ Chrome checked the history and callback screens at 360 × 740 in all six languag
 
 The [no-cost Firebase check](FIREBASE.md#local-verification-without-sms) signed in two fictional users through the Auth emulator and rejected incorrect codes, a mismatched number, a disabled account, a demo code and mixed proof. The two profiles linked and exchanged an SOS. The test intercepted the SDK send and verified a single message with an opaque event ID, recipient-only retrieval and separate display and human acknowledgements. Simulated Android interfaces covered automatic and manual sign-in, token refresh and stale tokens.
 
-The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,436,823 bytes. Its SHA-256 is `7292595D30FA619FCECF99337A84529C72B8A9C9FACF8282280DD251F711ADDF`. Both APK bundles include the Sprint 3 alert history and callback controls.
+The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,445,015 bytes. Its SHA-256 is `8557FFA9D62BF97C903D606CC91F774FCA49E6FEDF496415B5E6109111943595`. Both APK bundles include Sprint 4 weekly reports and the alert history and callback controls.
 
 The [Firebase pilot](FIREBASE.md) has phone sign-in enabled for India. Google accepted the pilot's Auth lookup and FCM validation requests through HTTP v1 and the Admin SDK. The private API rejected a demo code and an invalid token. No real SMS or external notification was sent.
 
@@ -30,12 +32,12 @@ TypeScript, Python lint, the web export and Gradle's Android release build succe
 
 | Check | Verified result |
 | --- | --- |
-| File | `BayMax-Stage1-arm64.apk`, 37,776,630 bytes, below 40 MB |
+| File | `BayMax-Stage1-arm64.apk`, 37,785,022 bytes, below 40 MB |
 | Application | `in.medsociete.companion`, version 0.1.0, ARM64 only, target SDK 36 |
 | Signing | APK Signature Scheme v2 verified with one development signer |
 | Contents | Hermes bundle, local demo, test endpoint, chime audio, offline speech filter and volume handling |
 | Permissions | Notification, exact alarm and boot permissions present. Camera, microphone, overlay, external storage, direct calls and direct SMS permissions absent. |
-| SHA-256 | `95F4D08362A90B6FFB7719D6A11E5763A72F829AF0A4818262B1283FAB0F514F` |
+| SHA-256 | `623D61E36527AFB5FB5AEF84DA00EC9F82C4FF6896E3BF94378BF5419106E010` |
 
 Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A new build may have a different hash. The package has a development signing key, a fixed test code and a local HTTP endpoint. It is for testing with fictional data only.
 

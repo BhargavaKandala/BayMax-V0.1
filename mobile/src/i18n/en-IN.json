@@ -1,4 +1,13 @@
 {
+  "weeklyReport": "Weekly report",
+  "weekCurrent": "This week",
+  "weekLast": "Last week",
+  "weekDaily": "Daily records",
+  "weekRecorded": "{count} of {total} doses recorded",
+  "weekCompare": "Same period a week earlier · {pct}%",
+  "weekEmpty": "No doses due",
+  "weekBeforeLink": "You weren’t linked during this week.",
+  "weekNote": "Only doses due since you joined count. Offline records may arrive later.",
   "alertHistory": "Alert history",
   "historyWindow": "Last 30 days · India time",
   "all": "All",

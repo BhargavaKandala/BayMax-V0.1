@@ -34,6 +34,8 @@ History shows the last 30 days in India time, six alerts per page. This pilot se
 
 No-cost testing uses the local preview, Firebase Auth emulator and simulated push transport. Background delivery and dialer behavior on physical phones still require a device check.
 
+Continue to [Sprint 4](Sprint-4.md) to review alert totals and medication trends.
+
 ## GitHub exercise
 
 Open [the API tests](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/tests/test_history.py) and find the test for token replacement. Predict how the attempt count changes after the new registration. In [Actions](https://github.com/BhargavaKandala/BayMax-V0.1/actions/workflows/checks.yml), open **BayMax checks**, expand **verify**, and find the emulator result for callback permissions. Follow the [GitHub learning plan](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) to propose a change with fictional examples.

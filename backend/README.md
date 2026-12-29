@@ -65,6 +65,7 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /elders/{elder_id}/today` | Show the current schedule with per-dose status and the percentage of all scheduled doses marked taken. Optional date parameter in YYYY-MM-DD format. |
 | `POST /elders/{elder_id}/nudge` | Request a reminder for a dose on today's schedule. An accepted FCM request returns `NUDGE_SENT`. Pending requests return `NUDGE_QUEUED`. |
 | `GET /alerts` | Return up to 100 recent missed-dose events for current care links. |
+| `GET /care-links/{link_id}/weekly` | Return the current and last Monday–Sunday reports to the linked caregiver. Each includes daily and medicine counts, the previous comparable rate, and alert totals. |
 | `GET /alert-history` | Page through SOS and missed-dose history. Choose `view=all`, `view=failures` or `view=followup`. Supply the previous page's `next` ID as `before`. The limit is 1–50, default 15. |
 | `GET /alert-history/{event_id}/contact` | Check current access and obtain the elder's name and validated phone number for the dialer. |
 | `PATCH /alert-history/{event_id}/callback` | Send `{"outcome":"REACHED"}` or `{"outcome":"NO_ANSWER"}` to record the latest caregiver report. Replaying the same value preserves its timestamp. |
@@ -83,6 +84,12 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 - Data-only Android FCM messages contain an opaque event ID. Authenticated retrieval supplies the current details to the intended recipient. The push queue expires nudges and missed alerts after ten minutes and schedule refresh requests after one hour. Failed requests retry once per worker pass. Accepted requests remain available for device acknowledgement without repeated pushes. A stale registration is cleared only if the stored token has not already changed.
 - Both delivery paths recheck the current medicine, schedule, care link and dose before returning an alert or nudge. In local mode the active client polls every four seconds and clears stale notices on the next successful poll. Missed events remain in the caretaker's history after a late confirmation.
 - If an elder is offline, the server can alert before receiving a local confirmation. Alerts indicate an absent log. They do not establish whether someone took a medicine. Confirm status before acting.
+
+### Weekly reports
+
+The API computes both periods from existing records in India time. Each scheduled dose counts once if due during the current link. Edits and archives use the schedule snapshots in effect at the time. The numerator counts matching `TAKEN` records by medicine, date and time. A late sync can change the result. A period with no due doses has a null rate.
+
+The comparison uses the same elapsed time one week earlier and is omitted when the link lacks that earlier coverage. Alert counts use the current link and the alert creation time. Push and callback counts can overlap SOS and dose alerts. The dashboard fetches the report on focus, resume, refresh and once a minute while active. No report table or background email job is required.
 
 ### History and retention
 

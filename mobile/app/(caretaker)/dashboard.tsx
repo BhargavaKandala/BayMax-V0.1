@@ -23,6 +23,7 @@ import { type Dose, type Food, timeLabel, clock } from '@/db/repository';
 import { syncNow } from '@/db/syncEngine';
 import { AlarmPrompt } from '@/Circle';
 import { HelpCards } from '@/Help';
+import { WeeklyReport } from '@/WeeklyReport';
 
 type Slot = {
   medication_id: string;
@@ -176,6 +177,7 @@ function Board({ link }: { link: Link }) {
       </Card>
       {error && <Notice text={t('onlineRequired')} />}
       <Notice good={message !== t('error')} text={message} />
+      <WeeklyReport link={link} version={version} />
       <Label heavy size={21}>
         {t('schedule')}
       </Label>

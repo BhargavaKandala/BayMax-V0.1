@@ -100,8 +100,12 @@ async def family_alert(api, elder, invite, carer, send):
     [followup] = result.json()["alerts"]
     assert followup["delivery"] == "SEEN" and followup["displayed_at"]
     assert followup["callback"] == "NO_ANSWER" and "phone_number" not in followup
+    summary = await api.get(f"care-links/{joined.json()['link_id']}/weekly", headers=carer)
+    report = summary.json()["current"]
+    assert report["sos"] == report["unanswered"] == 1 and report["push_issues"] == 0
+    assert report["adherence_pct"] is None and "phone_number" not in summary.text
     send.assert_called_once()
-    print("Passed caregiver history, contact permissions and manual callback checks.")
+    print("Passed caregiver history, permissions, callbacks and weekly report checks.")
 
 
 async def check():

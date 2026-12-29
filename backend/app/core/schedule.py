@@ -3,10 +3,10 @@ from datetime import date, datetime, time, timedelta
 
 from app.core.config import IST
 from app.models.tables import DoseLog, Medication
-from app.schemas.dto import Slot
+from app.schemas.dto import MedicationDTO, Slot
 
 
-def times_for(med: Medication, day: date) -> Iterator[datetime]:
+def times_for(med: Medication | MedicationDTO, day: date) -> Iterator[datetime]:
     # The mobile calendar and the database use Sunday = 0.
     if not med.is_active or (
         med.frequency_type == "SPECIFIC_DAYS" and day.isoweekday() % 7 not in med.days_of_week
@@ -14,7 +14,7 @@ def times_for(med: Medication, day: date) -> Iterator[datetime]:
         return
     for hhmm in med.reminder_times:
         scheduled = datetime.combine(day, time.fromisoformat(hhmm), IST)
-        if scheduled >= med.created_at.replace(second=0, microsecond=0):
+        if scheduled >= (med.created_at or med.client_updated_at).replace(second=0, microsecond=0):
             yield scheduled
 
 

@@ -59,6 +59,15 @@ async function check(browser, language, index) {
     await tap('sendCode');
     await page.getByLabel(t.otp, { exact: true }).last().fill('123456');
     await tap('verify');
+    await page.getByText(/SOS 1$/).last().waitFor();
+    await tap('weeklyReport');
+    await text('weekEmpty').waitFor();
+    await text('missedAlerts').waitFor();
+    await tap('weekLast');
+    await text('weekBeforeLink').waitFor();
+    await tap('weekCurrent');
+    await text('weekNote').waitFor();
+    await page.getByRole('button', { name: t.cancel, exact: true }).last().click();
     await page.getByRole('button', { name: t.alerts, exact: true }).last().click();
     await tap('failures');
     await text('sosEnded').waitFor();
@@ -70,7 +79,7 @@ async function check(browser, language, index) {
     await text('callBack').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(errors, []);
-    console.log(language, 'closed SOS, missing device, follow-up list and narrow viewport passed');
+    console.log(language, 'weekly report, closed SOS, missing device, follow-up and narrow viewport passed');
   } finally {
     await page.context().close();
   }
