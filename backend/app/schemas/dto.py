@@ -29,6 +29,7 @@ class Payload(BaseModel):
 
 class AuthRequest(Payload):
     phone_number: Phone
+    doctor_view: bool = False
     otp: str | None = Field(default=None, pattern=r"^[0-9]{6}$")
     firebase_id_token: str | None = Field(default=None, min_length=1, max_length=8192)
 

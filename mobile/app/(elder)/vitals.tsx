@@ -1,0 +1,313 @@
+import { useCallback, useState } from 'react';
+import { Platform, Share } from 'react-native';
+import { router, useFocusEffect, Redirect } from 'expo-router';
+import { useApp } from '@/state';
+import { Button, Card, Chip, Field, Label, Notice, Page, Row, Sheet } from '@/ui';
+import { api, RequestError } from '@/services/apiClient';
+import { Kind, Reading, Picker, Readings, stamp, units, numberText } from '@/Vitals';
+
+type Grant = { id: string; phone: string; expires_at: string; include_doses: boolean };
+type Data = { readings: Reading[]; shares: Grant[] };
+const header = 'measured_at,kind,value,diastolic';
+async function exportCSV(rows: Reading[]) {
+  const message = [
+    header,
+    ...rows.map((r) => [r.measured_at, r.kind, r.value, r.diastolic].join(',')),
+  ].join('\n');
+  if (Platform.OS !== 'web') {
+    await Share.share({ message });
+    return;
+  }
+  const anchor = document.createElement('a');
+  anchor.href = URL.createObjectURL(new Blob([message], { type: 'text/csv' }));
+  anchor.download = 'BayMax-vitals.csv';
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+}
+function parseCSV(text: string) {
+  if (text.length >= 8000) throw new Error();
+  const lines = text.trim().split(/\r?\n/);
+  if (lines[0] === header) lines.shift();
+  return lines.map((line) => {
+    const [measured_at, kind, value, diastolic, ...extra] = line.split(',').map((s) => s.trim());
+    if (
+      extra.length ||
+      !/^\d{4}-\d\d-\d\dT/.test(measured_at) ||
+      !/^\d+$/.test(value) ||
+      (diastolic && !/^\d+$/.test(diastolic))
+    )
+      throw new Error();
+    return { kind, value: Number(value), diastolic: diastolic ? Number(diastolic) : null, measured_at };
+  });
+}
+export default function Vitals() {
+  const { t, demo } = useApp();
+  const [kind, pick] = useState<Kind>('BP');
+  const [data, show] = useState<Data | null>(null);
+  const [error, fail] = useState('');
+  const [busy, wait] = useState(false);
+  const [version, refresh] = useState(0);
+  const [panel, open] = useState<'manual' | 'csv' | 'pair' | 'approve' | 'export' | null>(null);
+  const [a, setA] = useState(''),
+    [b, setB] = useState(''),
+    [doses, include] = useState(false);
+  const [sharing, toggle] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (demo) return;
+      let live = true;
+      api<Data>('/vitals')
+        .then((res) => {
+          if (live) {
+            show(res);
+            fail('');
+          }
+        })
+        .catch(() => {
+          if (live) {
+            show(null);
+            fail(t('onlineRequired'));
+          }
+        });
+      return () => {
+        live = false;
+      };
+    }, [version, t, demo]),
+  );
+  if (demo) return <Redirect href="/home" />;
+  function reset() {
+    open(null);
+    setA('');
+    setB('');
+    include(false);
+    fail('');
+  }
+  async function submit(path: string, body?: unknown, method = 'POST') {
+    if (busy) return;
+    wait(true);
+    fail('');
+    try {
+      await api(path, body, method);
+      reset();
+      refresh((n) => n + 1);
+    } catch (e) {
+      fail(
+        t(
+          e instanceof RequestError && e.status === 409
+            ? 'duplicateVital'
+            : e instanceof RequestError && e.status === 422
+              ? 'required'
+              : panel === 'approve'
+                ? 'codeError'
+                : 'error',
+        ),
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  function save() {
+    if (panel === 'csv') {
+      try {
+        void submit('/vitals', parseCSV(a));
+      } catch {
+        fail(t('required'));
+      }
+      return;
+    }
+    if (!/^\d{1,4}$/.test(a) || +a < 1 || (kind === 'BP' && (!/^\d{1,4}$/.test(b) || +b < 1 || +a <= +b)))
+      return fail(t('required'));
+    void submit('/vitals', [{ kind, value: +a, diastolic: kind === 'BP' ? +b : null }]);
+  }
+  const close = () => {
+    if (!busy) reset();
+  };
+  return (
+    <Page title={t('vitals')} sub={t('historyWindow')} back={() => router.replace('/home')}>
+      <Row wrap>
+        <Chip title={t('readings')} selected={!sharing} onPress={() => toggle(false)} />
+        <Chip title={t('doctorShare')} selected={sharing} onPress={() => toggle(true)} />
+      </Row>
+      {!panel && <Notice text={error} />}
+      {!data ? (
+        error ? (
+          <Button title={t('retry')} onPress={() => refresh((n) => n + 1)} />
+        ) : (
+          <Label>{t('loading')}</Label>
+        )
+      ) : sharing ? (
+        <>
+          <Label>{t('consentHint')}</Label>
+          <Button
+            title={t('pair')}
+            onPress={() => {
+              reset();
+              open('pair');
+            }}
+          />
+          {data.shares.map((s) => (
+            <Card key={s.id}>
+              <Label bold>{s.phone}</Label>
+              <Label>{t(s.include_doses ? 'withDoses' : 'vitalsOnly')}</Label>
+              <Label>
+                {t('expires')} · {stamp(s.expires_at)}
+              </Label>
+              <Button
+                title={t('removeAccess')}
+                kind="danger"
+                loading={busy}
+                onPress={() => void submit('/doctor/consent/' + s.id, undefined, 'DELETE')}
+              />
+            </Card>
+          ))}
+          {!data.shares.length && <Label>{t('noShares')}</Label>}
+        </>
+      ) : (
+        <>
+          <Picker kind={kind} pick={pick} />
+          <Button
+            title={t('addVital')}
+            onPress={() => {
+              reset();
+              open('manual');
+            }}
+          />
+          <Row wrap>
+            <Chip
+              title={t('importCSV')}
+              selected={false}
+              onPress={() => {
+                reset();
+                open('csv');
+              }}
+            />
+            {!!data.readings.length && (
+              <Chip
+                title={t('exportCSV')}
+                selected={false}
+                onPress={() => {
+                  reset();
+                  open('export');
+                }}
+              />
+            )}
+          </Row>
+          <Readings
+            key={kind}
+            items={data.readings}
+            kind={kind}
+            remove={(id) => submit('/vitals/' + id, undefined, 'DELETE')}
+          />
+        </>
+      )}
+      {panel && (
+        <Sheet
+          title={
+            panel === 'manual'
+              ? t(kind)
+              : t(panel === 'csv' ? 'importCSV' : panel === 'export' ? 'exportCSV' : 'doctorShare')
+          }
+          onClose={close}
+        >
+          {panel === 'manual' && (
+            <>
+              <Field
+                label={t(kind === 'BP' ? 'upper' : kind) + ' · ' + units[kind]}
+                keyboardType="number-pad"
+                maxLength={4}
+                value={a}
+                onChangeText={(v) => setA(numberText(v))}
+              />
+              {kind === 'BP' && (
+                <Field
+                  label={t('lower') + ' · mmHg'}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  value={b}
+                  onChangeText={(v) => setB(numberText(v))}
+                />
+              )}
+            </>
+          )}
+          {panel === 'csv' && (
+            <>
+              <Label size={16}>{t('csvHint')}</Label>
+              <Label size={15}>BP · mmHg / GLUCOSE · mg/dL / PULSE · bpm</Label>
+              <Field
+                multiline
+                label={header}
+                placeholder={new Date().toISOString() + ',BP,120,80'}
+                maxLength={8000}
+                value={a}
+                onChangeText={setA}
+              />
+            </>
+          )}
+          {panel === 'pair' && (
+            <>
+              <Field
+                label={t('phone') + '  (+91)'}
+                value={a}
+                maxLength={10}
+                keyboardType="number-pad"
+                onChangeText={(v) => setA(numberText(v))}
+              />
+              <Field
+                label={t('pairCode')}
+                value={b}
+                maxLength={8}
+                keyboardType="number-pad"
+                onChangeText={(v) => setB(numberText(v))}
+              />
+              <Chip title={t('includeDoses')} selected={doses} onPress={() => include(!doses)} />
+            </>
+          )}
+          {panel === 'approve' && (
+            <>
+              <Label bold>+91{a}</Label>
+              <Label>{t(doses ? 'withDoses' : 'vitalsOnly')}</Label>
+              <Label>{t('consentHint')}</Label>
+            </>
+          )}
+          {panel === 'export' && <Label>{t('exportHint')}</Label>}
+          <Notice text={error} />
+          {panel === 'pair' ? (
+            <Button
+              title={t('continue')}
+              onPress={() => {
+                if (!/^[6-9]\d{9}$/.test(a) || !/^\d{8}$/.test(b)) return fail(t('required'));
+                fail('');
+                open('approve');
+              }}
+            />
+          ) : panel === 'approve' ? (
+            <Button
+              loading={busy}
+              title={t('approveShare')}
+              onPress={() =>
+                void submit('/doctor/consent', {
+                  phone: '+91' + a,
+                  code: b,
+                  approve: true,
+                  include_doses: doses,
+                })
+              }
+            />
+          ) : panel === 'export' ? (
+            <Button
+              title={t('exportCSV')}
+              onPress={() =>
+                void exportCSV(data!.readings)
+                  .then(reset)
+                  .catch(() => fail(t('error')))
+              }
+            />
+          ) : (
+            <Button loading={busy} title={t('save')} onPress={save} />
+          )}
+          <Button kind="plain" title={t('cancel')} disabled={busy} onPress={close} />
+        </Sheet>
+      )}
+    </Page>
+  );
+}

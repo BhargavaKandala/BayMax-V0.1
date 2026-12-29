@@ -41,30 +41,31 @@ audience = "med-societe-api"
 secret = settings.jwt_secret.get_secret_value()
 
 
-def issue_token(phone: str):
+def issue_token(phone: str, *, doctor=False):
     now = utcnow()
     return jwt.encode(
         {
             "sub": phone,
             "iss": issuer,
-            "aud": audience,
+            "aud": "baymax-doctor" if doctor else audience,
             "iat": now,
-            "exp": now + timedelta(hours=settings.token_hours),
+            "exp": now + timedelta(hours=1 if doctor else settings.token_hours),
         },
         secret,
         algorithm="HS256",
     )
 
 
-async def authenticated_phone(
-    auth: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())],
-) -> str:
+Bearer = Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())]
+
+
+def verified(auth: HTTPAuthorizationCredentials, expected: str) -> str:
     try:
         claims = jwt.decode(
             auth.credentials,
             secret,
             algorithms=["HS256"],
-            audience=audience,
+            audience=expected,
             issuer=issuer,
             options={"require": ["exp", "iat", "sub"]},
         )
@@ -73,7 +74,16 @@ async def authenticated_phone(
         raise HTTPException(401, "Sign in again", headers={"WWW-Authenticate": "Bearer"}) from exc
 
 
+async def authenticated_phone(auth: Bearer) -> str:
+    return verified(auth, audience)
+
+
+async def doctor_phone(auth: Bearer) -> str:
+    return verified(auth, "baymax-doctor")
+
+
 VerifiedPhone = Annotated[str, Depends(authenticated_phone)]
+DoctorPhone = Annotated[str, Depends(doctor_phone)]
 
 
 async def current_user(db: DB, phone: VerifiedPhone) -> User:

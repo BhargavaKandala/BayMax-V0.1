@@ -18,6 +18,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "test:vitals": "node tests/vitals.cjs",
     "build": "expo export -p web",
     "postbuild": "node scripts/package-web.cjs",
     "postinstall": "node plugins/offline-voice.js",

@@ -108,6 +108,29 @@ async def family_alert(api, elder, invite, carer, send):
     print("Passed caregiver history, permissions, callbacks and weekly report checks.")
 
 
+async def doctor_access(api, elder, phone, token):
+    login = await api.post(
+        "auth/verify-otp",
+        json={"phone_number": phone, "firebase_id_token": token, "doctor_view": True},
+    )
+    assert login.json()["user"] is None
+    viewer = {"Authorization": "Bearer " + login.json()["access_token"]}
+    assert (await api.get("profiles/me", headers=viewer)).status_code == 401
+    assert not (await api.get("doctor/shares", headers=viewer)).json()["shares"]
+    code = (await api.post("doctor/code", headers=viewer)).json()["code"]
+    await api.post("vitals", headers=elder, json=[{"kind": "PULSE", "value": 72}])
+    grant = await api.post(
+        "doctor/consent", headers=elder, json={"phone": phone, "code": code, "approve": True}
+    )
+    key = grant.json()["id"]
+    path = "doctor/shares/" + key
+    report = (await api.get(path, headers=viewer)).json()
+    assert report["readings"][0]["value"] == 72 and report["doses"] is None
+    await api.delete("doctor/consent/" + key, headers=elder)
+    assert (await api.get(path, headers=viewer)).status_code == 404
+    print("Passed doctor sign-in isolation, vitals-only consent and revocation.")
+
+
 async def check():
     import firebase_admin
     from firebase_admin import auth, messaging
@@ -139,6 +162,8 @@ async def check():
                     api, {"phone_number": other, "firebase_id_token": family["idToken"]}, "CARETAKER"
                 )
                 await family_alert(api, elder, user["invite_code"], carer, send)
+                await doctor_access(api, elder, other, family["idToken"])
+                send.assert_called_once()
                 await reject_invalid(api, login, other, result["localId"], auth)
                 print("Passed two emulator phone logins, invalid proofs and disabled account checks.")
                 print(

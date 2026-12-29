@@ -63,6 +63,29 @@ class User(Base):
     )
 
 
+class Vital(Base):
+    __tablename__ = "vitals"
+    __table_args__ = (sa.UniqueConstraint("elder_id", "kind", "measured_at"),)
+    id: Mapped[UUID] = uid()
+    elder_id: Mapped[UUID] = user_ref()
+    kind: Mapped[str] = mapped_column(sa.String(10))
+    value: Mapped[int]
+    diastolic: Mapped[int | None]
+    measured_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class DoctorShare(Base):
+    __tablename__ = "doctor_shares"
+    id: Mapped[UUID] = uid()
+    phone: Mapped[str] = mapped_column(sa.String(15), index=True)
+    code: Mapped[str | None] = mapped_column(sa.String(8), unique=True)
+    elder_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    include_doses: Mapped[bool] = mapped_column(server_default=sa.false())
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
 class CareLink(Base):
     __tablename__ = "care_links"
     __table_args__ = (sa.UniqueConstraint("elder_id", "caretaker_id"),)

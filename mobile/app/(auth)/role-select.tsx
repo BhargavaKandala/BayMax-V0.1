@@ -48,6 +48,14 @@ export default function Role() {
           </Pressable>
         );
       })}
+      <Button
+        title={t('doctorView')}
+        kind="outline"
+        onPress={() => {
+          setMode('doctor');
+          router.push('/phone-otp');
+        }}
+      />
       {!!testCode && <Button title={t('tryDemo')} kind="soft" icon={Smartphone} onPress={tryOffline} />}
     </Page>
   );

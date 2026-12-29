@@ -1,0 +1,212 @@
+"""Elder-owned readings and read-only, time-limited access for a paired phone."""
+
+import secrets
+from datetime import timedelta
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException
+from pydantic import AwareDatetime, Field, StrictBool, model_validator
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+
+from app.core.auth import Current, DoctorPhone, limiter
+from app.core.config import utcnow
+from app.core.db import DB, lock_writes
+from app.models.tables import DoctorShare, DoseLog, Medication, User, Vital
+from app.schemas.dto import Payload, Phone
+
+router = APIRouter(tags=["Vitals and doctor consent"])
+WINDOW = timedelta(days=30)
+Number = Annotated[int, Field(strict=True, gt=0, le=9999)]
+
+
+class Reading(Payload):
+    kind: Literal["BP", "GLUCOSE", "PULSE"]
+    value: Number
+    diastolic: Number | None = None
+    measured_at: AwareDatetime = Field(default_factory=utcnow)
+
+    @model_validator(mode="after")
+    def check(self) -> Self:
+        if self.kind == "BP":
+            if self.diastolic is None or self.diastolic >= self.value:
+                raise ValueError("Enter both pressure values in order")
+        elif self.diastolic is not None:
+            raise ValueError("Only pressure has a second value")
+        now = utcnow()
+        if not now - WINDOW <= self.measured_at <= now + timedelta(minutes=1):
+            raise ValueError("Use a time in the past 30 days")
+        return self
+
+
+class Consent(Payload):
+    phone: Phone
+    code: str = Field(pattern=r"^[0-9]{8}$")
+    approve: StrictBool
+    include_doses: StrictBool = False
+
+
+def elder(actor):
+    if actor.role != "ELDER":
+        raise HTTPException(403, "Only the elder can manage readings or consent")
+
+
+async def readings(db, owner):
+    result = await db.scalars(
+        select(Vital)
+        .filter_by(elder_id=owner)
+        .where(Vital.measured_at >= utcnow() - WINDOW)
+        .order_by(Vital.measured_at.desc(), Vital.id)
+    )
+    return [
+        dict(id=v.id, kind=v.kind, value=v.value, diastolic=v.diastolic, measured_at=v.measured_at)
+        for v in result
+    ]
+
+
+def active():
+    return (
+        DoctorShare.approved_at.is_not(None),
+        DoctorShare.revoked_at.is_(None),
+        DoctorShare.expires_at > utcnow(),
+    )
+
+
+@router.get("/vitals")
+async def mine(actor: Current, db: DB):
+    elder(actor)
+    shares = await db.scalars(select(DoctorShare).filter_by(elder_id=actor.id).where(*active()))
+    return {
+        "readings": await readings(db, actor.id),
+        "shares": [
+            dict(id=s.id, phone=s.phone, include_doses=s.include_doses, expires_at=s.expires_at)
+            for s in shares
+        ],
+    }
+
+
+@router.post("/vitals")
+async def record(
+    batch: Annotated[list[Reading], Field(min_length=1, max_length=100)], actor: Current, db: DB
+):
+    elder(actor)
+    limiter.check("vitals:" + str(actor.id), 30)
+    db.add_all(Vital(elder_id=actor.id, **r.model_dump()) for r in batch)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        raise HTTPException(409, "Duplicate reading time. Nothing saved.") from exc
+    return {"saved": len(batch)}
+
+
+@router.delete("/vitals/{reading_id}")
+async def remove(reading_id: UUID, actor: Current, db: DB):
+    elder(actor)
+    await db.execute(delete(Vital).filter_by(id=reading_id, elder_id=actor.id))
+    await db.commit()
+    return {"removed": True}
+
+
+@router.post("/doctor/code")
+async def issue(phone: DoctorPhone, db: DB):
+    limiter.check("doctor-code:" + phone, 5)
+    await lock_writes(db)
+    await db.execute(
+        delete(DoctorShare).where(
+            DoctorShare.approved_at.is_(None),
+            (DoctorShare.phone == phone) | (DoctorShare.expires_at <= utcnow()),
+        )
+    )
+    invite = DoctorShare(
+        phone=phone,
+        code=str(secrets.randbelow(90000000) + 10000000),
+        expires_at=utcnow() + timedelta(minutes=15),
+    )
+    db.add(invite)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        raise HTTPException(409, "Generate another code") from exc
+    return {"code": invite.code, "expires_at": invite.expires_at}
+
+
+@router.post("/doctor/consent")
+async def approve(body: Consent, actor: Current, db: DB):
+    elder(actor)
+    if not body.approve or body.phone == actor.phone_number:
+        raise HTTPException(422, "Confirm a different recipient")
+    limiter.check("consent:" + str(actor.id), 8, seconds=300)
+    await lock_writes(db)
+    invite = await db.scalar(
+        select(DoctorShare)
+        .filter_by(phone=body.phone, code=body.code, elder_id=None)
+        .where(DoctorShare.expires_at > utcnow())
+        .with_for_update()
+    )
+    if not invite:
+        raise HTTPException(404, "Invalid or expired code")
+    now = utcnow()
+    # Renewing with narrower consent must also close any previous broader grant.
+    await db.execute(
+        update(DoctorShare)
+        .filter_by(elder_id=actor.id, phone=body.phone)
+        .where(*active())
+        .values(revoked_at=now)
+    )
+    invite.code = None
+    invite.elder_id = actor.id
+    invite.include_doses = body.include_doses
+    invite.approved_at = now
+    invite.expires_at = now + timedelta(days=7)
+    await db.commit()
+    return {"id": invite.id, "expires_at": invite.expires_at}
+
+
+@router.delete("/doctor/consent/{share_id}")
+async def revoke(share_id: UUID, actor: Current, db: DB):
+    elder(actor)
+    await db.execute(
+        update(DoctorShare)
+        .filter_by(id=share_id, elder_id=actor.id, revoked_at=None)
+        .values(revoked_at=utcnow())
+    )
+    await db.commit()
+    return {"revoked": True}
+
+
+@router.get("/doctor/shares")
+async def shared(phone: DoctorPhone, db: DB):
+    rows = await db.execute(
+        select(DoctorShare.id, User.full_name, DoctorShare.expires_at)
+        .join(User, User.id == DoctorShare.elder_id)
+        .where(DoctorShare.phone == phone, *active())
+    )
+    return {"shares": [dict(row._mapping) for row in rows]}
+
+
+@router.get("/doctor/shares/{share_id}")
+async def review(share_id: UUID, phone: DoctorPhone, db: DB):
+    grant = await db.scalar(select(DoctorShare).filter_by(id=share_id, phone=phone).where(*active()))
+    if not grant:
+        raise HTTPException(404, "Access unavailable")
+    result = {
+        "readings": await readings(db, grant.elder_id),
+        "doses": None,
+        "expires_at": grant.expires_at,
+    }
+    if grant.include_doses:
+        rows = await db.execute(
+            select(Medication.name, DoseLog.taken_at)
+            .join(DoseLog, Medication.id == DoseLog.medication_id)
+            .where(
+                DoseLog.elder_id == grant.elder_id,
+                Medication.elder_id == grant.elder_id,
+                DoseLog.status == "TAKEN",
+                DoseLog.taken_at >= utcnow() - WINDOW,
+                DoseLog.taken_at <= utcnow(),
+            )
+            .order_by(DoseLog.taken_at.desc())
+        )
+        result["doses"] = [dict(row._mapping) for row in rows]
+    return result

@@ -4,7 +4,7 @@ param([switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $repo = 'https://github.com/BhargavaKandala/BayMax-V0.1'
 $source = Join-Path $PSScriptRoot 'docs\wiki'
-$pages = @('Home.md','Sprint-2.md','Sprint-3.md','Sprint-4.md','GitHub-learning-plan.md')
+$pages = @('Home.md','Sprint-2.md','Sprint-3.md','Sprint-4.md','Sprint-5.md','GitHub-learning-plan.md')
 $folder = Join-Path $PSScriptRoot ('tmp\wiki-' + [guid]::NewGuid().ToString('N'))
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
@@ -16,10 +16,10 @@ if (-not $Preview) {
 }
 foreach ($page in $pages) {
     $content = [IO.File]::ReadAllText((Join-Path $source $page))
-    $content = $content.Replace('](Sprint-2.md)',"]($repo/wiki/Sprint-2)")
-    $content = $content.Replace('](Sprint-3.md)',"]($repo/wiki/Sprint-3)")
-    $content = $content.Replace('](Sprint-4.md)',"]($repo/wiki/Sprint-4)")
-    $content = $content.Replace('](GitHub-learning-plan.md)',"]($repo/wiki/GitHub-learning-plan)")
+    foreach ($target in $pages) {
+        $slug = [IO.Path]::GetFileNameWithoutExtension($target)
+        $content = $content.Replace("]($target)","]($repo/wiki/$slug)")
+    }
     $dest = Join-Path $folder $page
     if (Test-Path -LiteralPath $dest) {
         $file = Get-Item -LiteralPath $dest -Force

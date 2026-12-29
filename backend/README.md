@@ -45,7 +45,7 @@ Use a new environment with no `DEV_OTP` or `FIREBASE_AUTH_EMULATOR_HOST`. Set `D
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The mobile Firebase SDK handles SMS verification. The API checks the Firebase ID token, revocation, phone provider, exact phone number and recent authentication before issuing a bearer token. `TOKEN_HOURS` defaults to 168. A phone number identifies one role. Signing in on a new device replaces the user's previous push token.
+The mobile Firebase SDK handles SMS verification. The API checks the Firebase ID token, revocation, phone provider, exact phone number and recent authentication before issuing a bearer token. `TOKEN_HOURS` defaults to 168. A phone number identifies one elder or caregiver profile. Doctor sessions use a separate token audience and expire after one hour. Signing in on a new device replaces the user's previous push token.
 
 Use an HTTPS ingress for physical devices. Configure `CORS_ORIGINS` as a comma-separated list of approved web origins. Add shared rate limits at the ingress for multi-process deployments. The built-in limits are process-local. The API starts a minute worker by default. For multiple API processes, set `WORKER_ENABLED=false` on those processes and launch one separate `python -m app.workers.escalation_check` process with the same database and provider configuration.
 
@@ -55,7 +55,11 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 
 | Path | Behavior |
 | --- | --- |
-| `POST /auth/verify-otp` | Exchange a Firebase ID token or the configured local test code for a bearer token. |
+| `POST /auth/verify-otp` | Exchange a Firebase ID token or the configured local test code for a bearer token. Pass `doctor_view: true` to open only the doctor endpoints. |
+| `GET /vitals`, `POST /vitals`, `DELETE /vitals/{reading_id}` | Elders can read their last 30 days and active grants, add a batch of 1–100 readings or remove one reading. |
+| `POST /doctor/code` | Issue an eight-digit, single-use pairing code for the signed-in viewer. It expires in 15 minutes. |
+| `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Optional `include_doses` defaults to false. |
+| `GET /doctor/shares`, `GET /doctor/shares/{share_id}` | List names and expiry times or read the approved report for the viewer’s phone. Each request requires active consent. |
 | `POST /profiles/setup`, `GET /profiles/me` | Create, update or read the signed-in user's profile. |
 | `POST /profiles/device`, `POST /profiles/rotate-invite` | Register or clear the FCM token, or rotate a six-digit elder invite code. |
 | `POST /care-links/join`, `GET /care-links` | Join via code and relationship, or list up to five linked elders. A repeated join returns the existing link. |
@@ -84,6 +88,12 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 - Data-only Android FCM messages contain an opaque event ID. Authenticated retrieval supplies the current details to the intended recipient. The push queue expires nudges and missed alerts after ten minutes and schedule refresh requests after one hour. Failed requests retry once per worker pass. Accepted requests remain available for device acknowledgement without repeated pushes. A stale registration is cleared only if the stored token has not already changed.
 - Both delivery paths recheck the current medicine, schedule, care link and dose before returning an alert or nudge. In local mode the active client polls every four seconds and clears stale notices on the next successful poll. Missed events remain in the caretaker's history after a late confirmation.
 - If an elder is offline, the server can alert before receiving a local confirmation. Alerts indicate an absent log. They do not establish whether someone took a medicine. Confirm status before acting.
+
+### Vitals and doctor consent
+
+Migration `0003` creates `vitals` and `doctor_shares`. SQLite creates them on startup. The 30-day window limits queries. It does not purge older records. Each batch uses whole numbers and one row per elder, kind and timestamp. Omit `measured_at` for server time or supply a timestamp with its UTC offset. See the [units and CSV example](../docs/wiki/Sprint-5.md#import-or-export-csv).
+
+A grant lasts seven days and includes ongoing updates. Reapproval replaces that phone’s previous grant. Dose sharing reveals only medicine names and recorded times for taken doses within the same window. The API checks phone identity and elder authorization. Professional credentials, data retention and phone reassignment need review before any real deployment.
 
 ### Weekly reports
 

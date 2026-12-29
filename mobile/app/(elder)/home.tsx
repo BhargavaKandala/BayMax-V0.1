@@ -92,6 +92,7 @@ export default function Home() {
         icon={CalendarDays}
         onPress={() => router.push('/all-meds')}
       />
+      {!demo && <Button title={t('vitals')} kind="soft" onPress={() => router.push('/vitals')} />}
       {demo && <AlarmPrompt />}
     </Page>
   );

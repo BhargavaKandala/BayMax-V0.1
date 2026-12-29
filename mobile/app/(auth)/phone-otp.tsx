@@ -73,6 +73,7 @@ export default function Phone() {
     try {
       const result = await api<{ access_token: string; user: User | null }>('/auth/verify-otp', {
         phone_number: full,
+        doctor_view: mode === 'doctor',
         ...credentials,
       });
       if (attempt.current !== id) return;
@@ -82,6 +83,11 @@ export default function Phone() {
       }
       stop.current?.();
       set('token', result.access_token);
+      if (mode === 'doctor') {
+        setStep(0);
+        router.replace('/doctor');
+        return;
+      }
       if (result.user) {
         if (!expired) setStep(result.user.role === 'ELDER' && !result.user.emergency_contact ? 4 : 0);
         saveUser(result.user);

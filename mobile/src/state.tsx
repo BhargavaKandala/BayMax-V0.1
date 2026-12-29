@@ -17,7 +17,7 @@ import { startSync } from './db/syncEngine';
 import { selectProfile, subscribe } from './db/repository';
 import { useInbox } from './services/inbox';
 
-type Mode = 'elder' | 'assisted' | 'caretaker';
+type Mode = 'elder' | 'assisted' | 'caretaker' | 'doctor';
 type Translator = (key: Key, args?: Record<string, string | number>) => string;
 function useSession() {
   const [lang, language] = useState<Language>(() => (get('lang') as Language) || 'en-IN');
@@ -148,7 +148,7 @@ function useSession() {
     inbox,
     invite,
     setInvite,
-    family: user?.role === 'CARETAKER',
+    family: user?.role === 'CARETAKER' || mode === 'doctor',
   };
 }
 const Session = createContext<ReturnType<typeof useSession> | null>(null);
@@ -174,5 +174,6 @@ export function destination(user: User | null, step: number) {
       : step === 4
         ? '/onboarding/step4-care-circle'
         : '/home';
-  return get('token') ? '/onboarding/step1-profile' : '/welcome';
+  if (!get('token')) return '/welcome';
+  return get('mode') === 'doctor' ? '/doctor' : '/onboarding/step1-profile';
 }

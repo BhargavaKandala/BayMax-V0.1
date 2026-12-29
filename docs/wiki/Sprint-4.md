@@ -24,4 +24,4 @@ The dashboard refreshes reports automatically while active. Reports require a co
 
 Find the year-end example in [test_weekly.py](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/tests/test_weekly.py). Predict what happens after the same late record arrives twice. Open [Actions](https://github.com/BhargavaKandala/BayMax-V0.1/actions/workflows/checks.yml) and locate the API tests and the Firebase emulator check. Use the [learning plan](GitHub-learning-plan.md) to turn one observation into a reproducible issue.
 
-Doctor sharing and vitals remain separate backlog items. This report uses existing medicine records and caregiver alerts.
+Continue to [Sprint 5](Sprint-5.md) to track vitals and test separate elder consent for doctor access.
