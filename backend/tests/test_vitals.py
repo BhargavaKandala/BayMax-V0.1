@@ -1,19 +1,33 @@
 from datetime import timedelta
+from uuid import UUID
 
+import pytest
 from sqlalchemy import update
 from test_api import earlier, family, medicine, profile, taken
 
+from app.api.v1.credentials import Credential, decide
 from app.core.config import utcnow
 from app.core.db import Session
 from app.models.tables import DoctorShare
 
+application = {"full_name": "Sample Doctor", "council": "Test Council", "registration": "XYZ/25"}
 
-async def doctor(client, phone):
+
+async def doctor(client, phone, verify=False):
     result = await client.post(
         "auth/verify-otp", json={"phone_number": phone, "otp": "123456", "doctor_view": True}
     )
     assert result.json()["user"] is None
-    return {"Authorization": "Bearer " + result.json()["access_token"]}
+    headers = {"Authorization": "Bearer " + result.json()["access_token"]}
+    if verify:
+        key = (await client.post("doctor/credential", headers=headers, json=application)).json()["id"]
+        await approve(key)
+    return headers
+
+
+async def approve(key):
+    async with Session() as db:
+        await decide(db, UUID(key), "approve", "test", "test register", utcnow() + timedelta(days=10))
 
 
 async def test_personal_readings_atomic_validation_and_delete(client):
@@ -52,12 +66,22 @@ async def test_explicit_consent_isolated_phone_scope_and_revoke(client):
     )
     await client.post("vitals", headers=elder, json=[{"kind": "PULSE", "value": 72}])
     phone = "+919000000009"
-    viewer = await doctor(client, phone)
+    viewer = await doctor(client, phone, True)
     stranger = await doctor(client, "+919000000008")
     assert (await client.get("doctor/shares", headers=carer)).status_code == 401
     assert (await client.get("vitals", headers=viewer)).status_code == 401
     code = (await client.post("doctor/code", headers=viewer)).json()["code"]
-    consent = {"phone": phone, "code": code, "approve": True, "include_doses": True}
+    info = (
+        await client.post("doctor/preview", headers=elder, json={"phone": phone, "code": code})
+    ).json()
+    assert info["full_name"] == application["full_name"]
+    consent = {
+        "phone": phone,
+        "code": code,
+        "approve": True,
+        "include_doses": True,
+        "credential_id": info["id"],
+    }
     assert (
         await client.post("doctor/consent", headers=elder, json={**consent, "approve": False})
     ).status_code == 422
@@ -91,7 +115,8 @@ async def test_explicit_consent_isolated_phone_scope_and_revoke(client):
 async def test_expiry_blocks_invites_and_reports(client):
     elder, _ = await profile(client)
     phone = "+919000000009"
-    viewer = await doctor(client, phone)
+    viewer = await doctor(client, phone, True)
+    key = (await client.get("doctor/credential", headers=viewer)).json()["id"]
 
     async def expire():
         async with Session() as db, db.begin():
@@ -99,7 +124,9 @@ async def test_expiry_blocks_invites_and_reports(client):
 
     async def grant():
         return await client.post(
-            "doctor/consent", headers=elder, json={"phone": phone, "code": code, "approve": True}
+            "doctor/consent",
+            headers=elder,
+            json={"phone": phone, "code": code, "approve": True, "credential_id": key},
         )
 
     code = (await client.post("doctor/code", headers=viewer)).json()["code"]
@@ -109,3 +136,82 @@ async def test_expiry_blocks_invites_and_reports(client):
     path = "doctor/shares/" + (await grant()).json()["id"]
     await expire()
     assert (await client.get(path, headers=viewer)).status_code == 404
+
+
+async def test_operator_review_and_registration_uniqueness(client):
+    phone = "+919000000009"
+    viewer = await doctor(client, phone)
+    other = await doctor(client, "+919000000008")
+    route = "doctor/credential"
+    assert (await client.post("doctor/code", headers=viewer)).status_code == 403
+    assert (
+        await client.post(route, headers=viewer, json={**application, "status": "VERIFIED"})
+    ).status_code == 422
+    pending = (await client.post(route, headers=viewer, json=application)).json()
+    assert pending["status"] == "PENDING"
+    assert (await client.post(route, headers=viewer, json=application)).status_code == 409
+    assert (await client.post("doctor/code", headers=viewer)).status_code == 403
+    async with Session() as db:
+        await decide(db, UUID(pending["id"]), "reject", "test")
+    assert (await client.get(route, headers=viewer)).json()["status"] == "REJECTED"
+    first = (await client.post(route, headers=viewer, json=application)).json()
+    await approve(first["id"])
+    second = (
+        await client.post(route, headers=other, json={**application, "registration": "xyz/25"})
+    ).json()
+    with pytest.raises(ValueError, match="already verified"):
+        await approve(second["id"])
+    assert (await client.post("doctor/code", headers=other)).status_code == 403
+
+
+async def test_legacy_grants_stay_closed_and_consent_cannot_outlast_review(client):
+    elder, user = await profile(client)
+    phone = "+919000000009"
+    viewer = await doctor(client, phone, True)
+    key = (await client.get("doctor/credential", headers=viewer)).json()["id"]
+    deadline = utcnow() + timedelta(hours=1)
+    async with Session() as db, db.begin():
+        await db.execute(update(Credential).values(expires_at=deadline))
+        old = DoctorShare(
+            phone=phone, elder_id=UUID(user["id"]), approved_at=utcnow(), expires_at=deadline
+        )
+        db.add(old)
+    assert (await client.get("doctor/shares/" + str(old.id), headers=viewer)).status_code == 404
+    code = (await client.post("doctor/code", headers=viewer)).json()["code"]
+    grant = await client.post(
+        "doctor/consent",
+        headers=elder,
+        json=dict(phone=phone, code=code, approve=True, credential_id=key),
+    )
+    async with Session() as db:
+        record = await db.get(DoctorShare, UUID(grant.json()["id"]))
+        assert record.expires_at == deadline
+
+
+@pytest.mark.parametrize("loss", ["revoked", "expired"])
+async def test_registration_loss_blocks_codes_and_active_grants(client, loss):
+    elder, _ = await profile(client)
+    phone = "+919000000009"
+    viewer = await doctor(client, phone, True)
+    key = (await client.get("doctor/credential", headers=viewer)).json()["id"]
+    code = (await client.post("doctor/code", headers=viewer)).json()["code"]
+    body = dict(phone=phone, code=code, approve=True, credential_id=key)
+    wrong = {**body, "credential_id": str(UUID(int=0))}
+    assert (await client.post("doctor/consent", headers=elder, json=wrong)).status_code == 404
+    grant = (await client.post("doctor/consent", headers=elder, json=body)).json()
+    path = "doctor/shares/" + grant["id"]
+    assert (await client.get(path, headers=viewer)).is_success
+    body["code"] = (await client.post("doctor/code", headers=viewer)).json()["code"]
+    async with Session() as db:
+        if loss == "revoked":
+            await decide(db, UUID(key), "revoke", "operator")
+        else:
+            await db.execute(update(Credential).values(expires_at=utcnow() - timedelta(days=1)))
+            await db.commit()
+    assert (await client.post("doctor/consent", headers=elder, json=body)).status_code == 404
+    assert (await client.get(path, headers=viewer)).status_code == 404
+    assert not (await client.get("doctor/shares", headers=viewer)).json()["shares"]
+    assert not (await client.get("vitals", headers=elder)).json()["shares"]
+    await doctor(client, phone, True)
+    assert (await client.get(path, headers=viewer)).status_code == 404
+    assert (await client.post("doctor/consent", headers=elder, json=body)).status_code == 404

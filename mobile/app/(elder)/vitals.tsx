@@ -1,12 +1,30 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { router, useFocusEffect, Redirect } from 'expo-router';
 import { useApp } from '@/state';
 import { Button, Card, Chip, Field, Label, Notice, Page, Row, Sheet } from '@/ui';
 import { api, RequestError } from '@/services/apiClient';
-import { Kind, Reading, Picker, Readings, stamp, units, numberText } from '@/Vitals';
+import {
+  Kind,
+  Reading,
+  Picker,
+  Readings,
+  stamp,
+  units,
+  numberText,
+  DoctorIdentity,
+  Registration,
+} from '@/Vitals';
+import { Device, paired, readDevice } from '@/services/bluetooth';
+import type { Sample } from '@/services/bleReading';
 
-type Grant = { id: string; phone: string; expires_at: string; include_doses: boolean };
+type Grant = {
+  id: string;
+  phone: string;
+  expires_at: string;
+  include_doses: boolean;
+  doctor: DoctorIdentity;
+};
 type Data = { readings: Reading[]; shares: Grant[] };
 const header = 'measured_at,kind,value,diastolic';
 async function exportCSV(rows: Reading[]) {
@@ -47,7 +65,12 @@ export default function Vitals() {
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
   const [version, refresh] = useState(0);
-  const [panel, open] = useState<'manual' | 'csv' | 'pair' | 'approve' | 'export' | null>(null);
+  const [panel, open] = useState<'manual' | 'csv' | 'pair' | 'approve' | 'export' | 'ble' | null>(null);
+  const [doctor, identify] = useState<DoctorIdentity | null>(null);
+  const [devices, list] = useState<Device[] | null>(null);
+  const [sample, preview] = useState<Sample | null>(null);
+  const operation = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => () => operation.current?.abort(), []));
   const [a, setA] = useState(''),
     [b, setB] = useState(''),
     [doses, include] = useState(false);
@@ -76,11 +99,45 @@ export default function Vitals() {
   );
   if (demo) return <Redirect href="/home" />;
   function reset() {
+    operation.current?.abort();
+    identify(null);
+    list(null);
+    preview(null);
     open(null);
     setA('');
     setB('');
     include(false);
     fail('');
+  }
+  async function connect(device?: Device) {
+    reset();
+    open('ble');
+    const ctl = new AbortController();
+    operation.current = ctl;
+    try {
+      if (Platform.OS === 'android' && !device) {
+        const found = await paired();
+        if (!ctl.signal.aborted) list(found);
+      } else {
+        const reading = await readDevice(kind, ctl.signal, device);
+        if (!ctl.signal.aborted) preview(reading);
+      }
+    } catch {
+      if (!ctl.signal.aborted) fail(t('bleError'));
+    }
+  }
+  async function checkDoctor() {
+    if (!/^[6-9]\d{9}$/.test(a) || !/^\d{8}$/.test(b)) return fail(t('required'));
+    wait(true);
+    fail('');
+    try {
+      identify(await api<DoctorIdentity>('/doctor/preview', { phone: '+91' + a, code: b }));
+      open('approve');
+    } catch {
+      fail(t('codeError'));
+    } finally {
+      wait(false);
+    }
   }
   async function submit(path: string, body?: unknown, method = 'POST') {
     if (busy) return;
@@ -115,7 +172,11 @@ export default function Vitals() {
       }
       return;
     }
-    if (!/^\d{1,4}$/.test(a) || +a < 1 || (kind === 'BP' && (!/^\d{1,4}$/.test(b) || +b < 1 || +a <= +b)))
+    if (
+      !/^\d{1,4}$/.test(a) ||
+      +a < 1 ||
+      (kind === 'BP' && (!/^\d{1,4}$/.test(b) || +b < 1 || +a <= +b))
+    )
       return fail(t('required'));
     void submit('/vitals', [{ kind, value: +a, diastolic: kind === 'BP' ? +b : null }]);
   }
@@ -147,6 +208,7 @@ export default function Vitals() {
           />
           {data.shares.map((s) => (
             <Card key={s.id}>
+              <Registration doctor={s.doctor} />
               <Label bold>{s.phone}</Label>
               <Label>{t(s.include_doses ? 'withDoses' : 'vitalsOnly')}</Label>
               <Label>
@@ -173,6 +235,7 @@ export default function Vitals() {
             }}
           />
           <Row wrap>
+            <Chip title={t('bluetooth')} selected={false} onPress={() => void connect()} />
             <Chip
               title={t('importCSV')}
               selected={false}
@@ -203,12 +266,35 @@ export default function Vitals() {
       {panel && (
         <Sheet
           title={
-            panel === 'manual'
-              ? t(kind)
-              : t(panel === 'csv' ? 'importCSV' : panel === 'export' ? 'exportCSV' : 'doctorShare')
+            panel === 'ble'
+              ? t('bluetooth')
+              : panel === 'manual'
+                ? t(kind)
+                : t(panel === 'csv' ? 'importCSV' : panel === 'export' ? 'exportCSV' : 'doctorShare')
           }
           onClose={close}
         >
+          {panel === 'ble' &&
+            (sample ? (
+              <>
+                <Label bold>{t(kind)}</Label>
+                <Label heavy size={28}>
+                  {sample.value}
+                  {sample.diastolic ? '/' + sample.diastolic : ''} {units[kind]}
+                </Label>
+                <Label>{stamp(sample.measured_at)}</Label>
+                <Label>{t('checkMeter')}</Label>
+              </>
+            ) : devices ? (
+              <>
+                <Label>{t('blePair')}</Label>
+                {devices.map((d) => (
+                  <Button key={d.id} title={d.name} kind="outline" onPress={() => void connect(d)} />
+                ))}
+              </>
+            ) : (
+              !error && <Label>{t('bleWaiting')}</Label>
+            ))}
           {panel === 'manual' && (
             <>
               <Field
@@ -264,6 +350,7 @@ export default function Vitals() {
           )}
           {panel === 'approve' && (
             <>
+              {doctor && <Registration doctor={doctor} />}
               <Label bold>+91{a}</Label>
               <Label>{t(doses ? 'withDoses' : 'vitalsOnly')}</Label>
               <Label>{t('consentHint')}</Label>
@@ -271,15 +358,18 @@ export default function Vitals() {
           )}
           {panel === 'export' && <Label>{t('exportHint')}</Label>}
           <Notice text={error} />
-          {panel === 'pair' ? (
-            <Button
-              title={t('continue')}
-              onPress={() => {
-                if (!/^[6-9]\d{9}$/.test(a) || !/^\d{8}$/.test(b)) return fail(t('required'));
-                fail('');
-                open('approve');
-              }}
-            />
+          {panel === 'ble' ? (
+            sample ? (
+              <Button
+                title={t('save')}
+                loading={busy}
+                onPress={() => void submit('/vitals', [sample])}
+              />
+            ) : error || devices?.length === 0 ? (
+              <Button title={t('retry')} onPress={() => void connect()} />
+            ) : null
+          ) : panel === 'pair' ? (
+            <Button title={t('continue')} onPress={checkDoctor} loading={busy} />
           ) : panel === 'approve' ? (
             <Button
               loading={busy}
@@ -289,6 +379,7 @@ export default function Vitals() {
                   phone: '+91' + a,
                   code: b,
                   approve: true,
+                  credential_id: doctor?.id,
                   include_doses: doses,
                 })
               }

@@ -12,16 +12,16 @@ Use two browser sessions and fictional data. Start [the local preview](https://g
 
 ## Approve and stop access
 
-1. In **Doctor access**, choose **Create pairing code**. Give the elder the sign-in number and eight-digit code. The code works once and expires in 15 minutes. A care-circle invitation cannot be used here.
+1. Complete the [Sprint 6 registration review](Sprint-6.md). In **Doctor access**, choose **Create pairing code**. Give the elder the sign-in number and eight-digit code. The code works once for up to 15 minutes. A care-circle invitation cannot be used here.
 2. As the elder, select **Vitals → Doctor sharing → Add doctor**. Confirm the number with the intended person. Phone sign-in does not establish professional credentials. The local demo accepts a fixed code and cannot verify ownership of a phone.
 3. Enter the number and pairing code. Leave **Also share recorded doses** off to share only vitals. Turning it on adds medicine names and times recorded as taken. Tap **Continue** and check the number and scope. **Cancel** leaves access unchanged.
-4. Tap **Allow for 7 days**. The viewer can now see the elder’s name and the latest 30 days of selected records, including new entries. Approving the same number again replaces its previous permissions. Only the elder can approve or revoke access.
+4. Check the doctor’s reviewed registration and tap **Allow up to 7 days**. The viewer can now see the elder’s name and the latest 30 days of selected records, including new entries. Approving the same number again replaces its previous permissions. The elder can revoke access earlier. Expired or revoked credentials also end access.
 5. In the doctor window, select the elder’s name. Check that the chart is read-only. This session lasts an hour. Signing back in with the same number restores access only while the grant is active.
 6. As the elder, tap **Remove access** next to that number. Subsequent requests are denied immediately. An open report checks again every five seconds while active and clears on failure. Saved copies and screenshots remain with the recipient.
 
 ## Import or export CSV
 
-Choose **Import CSV** and paste up to 100 rows from a device export. Direct Bluetooth sync is outside this sprint. Replace the sample dates with timestamps from the past 30 days, including a UTC offset or Z. Use whole numbers in mmHg for BP, mg/dL for GLUCOSE and bpm for PULSE.
+Choose **Import CSV** and paste up to 100 rows from a device export. For a single [Bluetooth reading](Sprint-6.md), use the Bluetooth button. Replace the sample dates with timestamps from the past 30 days, including a UTC offset or Z. Use whole numbers in mmHg for BP, mg/dL for GLUCOSE and bpm for PULSE.
 
 ```csv
 measured_at,kind,value,diastolic

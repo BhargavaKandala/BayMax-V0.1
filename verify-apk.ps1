@@ -26,10 +26,10 @@ if (-not ($meta -match "^launchable-activity:")) { throw 'Missing launch activit
 if ($meta -match 'application-debuggable') { throw 'A release variant is required.' }
 $permissions = & "$tools\aapt.exe" dump permissions $file.FullName
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read application permissions.' }
-foreach ($key in @('RECORD_AUDIO','CAMERA','SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE','SEND_SMS','CALL_PHONE','ACCESS_BACKGROUND_LOCATION')) {
+foreach ($key in @('RECORD_AUDIO','CAMERA','SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE','SEND_SMS','CALL_PHONE','ACCESS_BACKGROUND_LOCATION','BLUETOOTH_SCAN','BLUETOOTH_ADVERTISE')) {
     if ($permissions -match "android\.permission\.$key\b") { throw "Unexpected permission $key" }
 }
-foreach ($key in @('POST_NOTIFICATIONS','SCHEDULE_EXACT_ALARM','RECEIVE_BOOT_COMPLETED')) {
+foreach ($key in @('POST_NOTIFICATIONS','SCHEDULE_EXACT_ALARM','RECEIVE_BOOT_COMPLETED','BLUETOOTH_CONNECT')) {
     if (-not ($permissions -match "android\.permission\.$key\b")) { throw "Missing $key" }
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -40,7 +40,7 @@ try {
     }
     $reader = New-Object System.IO.StreamReader($zip.GetEntry('assets/index.android.bundle').Open(), [System.Text.Encoding]::ASCII)
     try { $bundle = $reader.ReadToEnd() } finally { $reader.Dispose() }
-    $required = @('all-meds?manage=new', 'hasAlarmPermission')
+    $required = @('all-meds?manage=new', 'hasAlarmPermission', 'VitalBluetooth', '/doctor/credential', '/doctor/preview')
     if ($FirebaseApi) {
         $required += @($FirebaseApi, 'firebase_id_token', 'phoneConsent', '/inbox/')
         if ($bundle.Contains('127.0.0.1:8082/api/v1')) { throw 'Demo endpoint present in pilot.' }
@@ -56,16 +56,19 @@ try {
     }
     # Expo's stock precompiled speech module lacks the offline voice filter.
     $voiceFilter = $false
+    $bluetooth = $false
     foreach ($dex in $zip.Entries) {
         if ($dex.FullName -notmatch '^classes\d*\.dex$') { continue }
         $stream = New-Object System.IO.StreamReader($dex.Open(), [System.Text.Encoding]::ASCII)
         try { $code = $stream.ReadToEnd() } finally { $stream.Dispose() }
+        if ($code.Contains('Lin/medsociete/companion/VitalBluetooth;')) { $bluetooth = $true }
         if ($code.Contains('isNetworkConnectionRequired') -and $code.Contains('Lexpo/modules/speech/SpeechModule;')) {
             $voiceFilter = $true
-            break
         }
+        if ($voiceFilter -and $bluetooth) { break }
     }
     if (-not $voiceFilter) { throw 'Check the Expo Speech buildFromSource setting and postinstall patch.' }
+    if (-not $bluetooth) { throw 'Missing Android Bluetooth module.' }
     Write-Host 'The app bundle and offline speech filter are present. Permission checks passed.'
 } finally { $zip.Dispose() }
 Write-Host ('Verified APK, {0:N2} MB' -f ($file.Length / 1000000))

@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, Field, StrictBool, model_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.api.v1.credentials import Credential, identity, verified
 from app.core.auth import Current, DoctorPhone, limiter
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
@@ -40,9 +41,13 @@ class Reading(Payload):
         return self
 
 
-class Consent(Payload):
+class Pair(Payload):
     phone: Phone
     code: str = Field(pattern=r"^[0-9]{8}$")
+
+
+class Consent(Pair):
+    credential_id: UUID
     approve: StrictBool
     include_doses: StrictBool = False
 
@@ -67,6 +72,9 @@ async def readings(db, owner):
 
 def active():
     return (
+        DoctorShare.credential_id == Credential.id,
+        DoctorShare.phone == Credential.phone,
+        *verified(),
         DoctorShare.approved_at.is_not(None),
         DoctorShare.revoked_at.is_(None),
         DoctorShare.expires_at > utcnow(),
@@ -76,12 +84,22 @@ def active():
 @router.get("/vitals")
 async def mine(actor: Current, db: DB):
     elder(actor)
-    shares = await db.scalars(select(DoctorShare).filter_by(elder_id=actor.id).where(*active()))
+    shares = await db.execute(
+        select(DoctorShare, Credential)
+        .join(Credential)
+        .where(DoctorShare.elder_id == actor.id, *active())
+    )
     return {
         "readings": await readings(db, actor.id),
         "shares": [
-            dict(id=s.id, phone=s.phone, include_doses=s.include_doses, expires_at=s.expires_at)
-            for s in shares
+            dict(
+                id=s.id,
+                phone=s.phone,
+                include_doses=s.include_doses,
+                expires_at=s.expires_at,
+                doctor=identity(c),
+            )
+            for s, c in shares
         ],
     }
 
@@ -112,6 +130,9 @@ async def remove(reading_id: UUID, actor: Current, db: DB):
 async def issue(phone: DoctorPhone, db: DB):
     limiter.check("doctor-code:" + phone, 5)
     await lock_writes(db)
+    c = await db.scalar(select(Credential).filter_by(phone=phone).where(*verified()).with_for_update())
+    if not c:
+        raise HTTPException(403, "Verified registration required")
     await db.execute(
         delete(DoctorShare).where(
             DoctorShare.approved_at.is_(None),
@@ -120,8 +141,9 @@ async def issue(phone: DoctorPhone, db: DB):
     )
     invite = DoctorShare(
         phone=phone,
+        credential_id=c.id,
         code=str(secrets.randbelow(90000000) + 10000000),
-        expires_at=utcnow() + timedelta(minutes=15),
+        expires_at=min(c.expires_at, utcnow() + timedelta(minutes=15)),
     )
     db.add(invite)
     try:
@@ -131,34 +153,58 @@ async def issue(phone: DoctorPhone, db: DB):
     return {"code": invite.code, "expires_at": invite.expires_at}
 
 
-@router.post("/doctor/consent")
-async def approve(body: Consent, actor: Current, db: DB):
+async def pairing(body, actor, db):
     elder(actor)
-    if not body.approve or body.phone == actor.phone_number:
+    if body.phone == actor.phone_number:
         raise HTTPException(422, "Confirm a different recipient")
     limiter.check("consent:" + str(actor.id), 8, seconds=300)
     await lock_writes(db)
-    invite = await db.scalar(
-        select(DoctorShare)
-        .filter_by(phone=body.phone, code=body.code, elder_id=None)
-        .where(DoctorShare.expires_at > utcnow())
+    result = await db.execute(
+        select(DoctorShare, Credential)
+        .join(Credential)
+        .where(
+            DoctorShare.phone == body.phone,
+            DoctorShare.code == body.code,
+            DoctorShare.elder_id.is_(None),
+            DoctorShare.revoked_at.is_(None),
+            DoctorShare.expires_at > utcnow(),
+            Credential.phone == body.phone,
+            *verified(),
+        )
         .with_for_update()
     )
-    if not invite:
+    pair = result.first()
+    if not pair:
         raise HTTPException(404, "Invalid or expired code")
+    return pair
+
+
+@router.post("/doctor/preview")
+async def preview(body: Pair, actor: Current, db: DB):
+    _, c = await pairing(body, actor, db)
+    return identity(c)
+
+
+@router.post("/doctor/consent")
+async def approve(body: Consent, actor: Current, db: DB):
+    if not body.approve:
+        raise HTTPException(422, "Explicit approval required")
+    invite, c = await pairing(body, actor, db)
+    if c.id != body.credential_id:
+        raise HTTPException(404, "Registration changed")
     now = utcnow()
     # Renewing with narrower consent must also close any previous broader grant.
     await db.execute(
         update(DoctorShare)
         .filter_by(elder_id=actor.id, phone=body.phone)
-        .where(*active())
+        .where(DoctorShare.revoked_at.is_(None), DoctorShare.approved_at.is_not(None))
         .values(revoked_at=now)
     )
     invite.code = None
     invite.elder_id = actor.id
     invite.include_doses = body.include_doses
     invite.approved_at = now
-    invite.expires_at = now + timedelta(days=7)
+    invite.expires_at = min(c.expires_at, now + timedelta(days=7))
     await db.commit()
     return {"id": invite.id, "expires_at": invite.expires_at}
 
@@ -180,6 +226,7 @@ async def shared(phone: DoctorPhone, db: DB):
     rows = await db.execute(
         select(DoctorShare.id, User.full_name, DoctorShare.expires_at)
         .join(User, User.id == DoctorShare.elder_id)
+        .join(Credential, Credential.id == DoctorShare.credential_id)
         .where(DoctorShare.phone == phone, *active())
     )
     return {"shares": [dict(row._mapping) for row in rows]}
@@ -187,7 +234,9 @@ async def shared(phone: DoctorPhone, db: DB):
 
 @router.get("/doctor/shares/{share_id}")
 async def review(share_id: UUID, phone: DoctorPhone, db: DB):
-    grant = await db.scalar(select(DoctorShare).filter_by(id=share_id, phone=phone).where(*active()))
+    grant = await db.scalar(
+        select(DoctorShare).filter_by(id=share_id, phone=phone).join(Credential).where(*active())
+    )
     if not grant:
         raise HTTPException(404, "Access unavailable")
     result = {

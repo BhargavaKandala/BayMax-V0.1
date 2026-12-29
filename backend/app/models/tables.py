@@ -74,12 +74,45 @@ class Vital(Base):
     measured_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
+class DoctorCredential(Base):
+    __tablename__ = "doctor_credentials"
+    id: Mapped[UUID] = uid()
+    phone: Mapped[str] = mapped_column(sa.String(15), index=True)
+    full_name: Mapped[str] = mapped_column(sa.String(120))
+    council: Mapped[str] = mapped_column(sa.String(100))
+    registration: Mapped[str] = mapped_column(sa.String(40))
+    status: Mapped[str] = mapped_column(sa.String(12), default="PENDING")
+    submitted_at: Mapped[datetime] = created()
+    reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    reviewer: Mapped[str | None] = mapped_column(sa.String(80))
+    source: Mapped[str | None] = mapped_column(sa.String(200))
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoked_by: Mapped[str | None] = mapped_column(sa.String(80))
+
+
+for index, keys, condition in (
+    ("uq_doctor_open", ["phone"], "status IN ('PENDING','VERIFIED')"),
+    ("uq_doctor_registration", ["council", "registration"], "status = 'VERIFIED'"),
+):
+    sa.Index(
+        index,
+        *(DoctorCredential.__table__.c[k] for k in keys),
+        unique=True,
+        sqlite_where=sa.text(condition),
+        postgresql_where=sa.text(condition),
+    )
+
+
 class DoctorShare(Base):
     __tablename__ = "doctor_shares"
     id: Mapped[UUID] = uid()
     phone: Mapped[str] = mapped_column(sa.String(15), index=True)
+    credential_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("doctor_credentials.id"))
     code: Mapped[str | None] = mapped_column(sa.String(8), unique=True)
-    elder_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    elder_id: Mapped[UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
     include_doses: Mapped[bool] = mapped_column(server_default=sa.false())
     approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)

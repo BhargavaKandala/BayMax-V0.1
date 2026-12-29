@@ -28,6 +28,21 @@ async def create_local_tables():
         async with engine.begin() as conn:
             existing = await conn.run_sync(lambda sync: inspect(sync).get_table_names())
             await conn.run_sync(Base.metadata.create_all)
+            if "doctor_shares" in existing:
+                cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("doctor_shares"))
+                if not any(c["name"] == "credential_id" for c in cols):
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE doctor_shares ADD COLUMN credential_id CHAR(32) "
+                            "REFERENCES doctor_credentials(id)"
+                        )
+                    )
+                await conn.execute(
+                    text(
+                        "UPDATE doctor_shares SET revoked_at=CURRENT_TIMESTAMP, code=NULL "
+                        "WHERE credential_id IS NULL AND revoked_at IS NULL"
+                    )
+                )
             if "alerts" in existing and "alert_history" not in existing:
                 await conn.run_sync(seed_history)
 

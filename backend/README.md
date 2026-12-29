@@ -57,7 +57,9 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | --- | --- |
 | `POST /auth/verify-otp` | Exchange a Firebase ID token or the configured local test code for a bearer token. Pass `doctor_view: true` to open only the doctor endpoints. |
 | `GET /vitals`, `POST /vitals`, `DELETE /vitals/{reading_id}` | Elders can read their last 30 days and active grants, add a batch of 1–100 readings or remove one reading. |
-| `POST /doctor/code` | Issue an eight-digit, single-use pairing code for the signed-in viewer. It expires in 15 minutes. |
+| `GET /doctor/credential`, `POST /doctor/credential` | Read the viewer’s application or submit `full_name`, `council` and `registration`. The API has no approval endpoint for credentials. |
+| `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
+| `POST /doctor/preview` | Match the elder’s submitted phone and code. Review the returned doctor identity and send its `id` as `credential_id` with consent. |
 | `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Optional `include_doses` defaults to false. |
 | `GET /doctor/shares`, `GET /doctor/shares/{share_id}` | List names and expiry times or read the approved report for the viewer’s phone. Each request requires active consent. |
 | `POST /profiles/setup`, `GET /profiles/me` | Create, update or read the signed-in user's profile. |
@@ -93,7 +95,25 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 
 Migration `0003` creates `vitals` and `doctor_shares`. SQLite creates them on startup. The 30-day window limits queries. It does not purge older records. Each batch uses whole numbers and one row per elder, kind and timestamp. Omit `measured_at` for server time or supply a timestamp with its UTC offset. See the [units and CSV example](../docs/wiki/Sprint-5.md#import-or-export-csv).
 
-A grant lasts seven days and includes ongoing updates. Reapproval replaces that phone’s previous grant. Dose sharing reveals only medicine names and recorded times for taken doses within the same window. The API checks phone identity and elder authorization. Professional credentials, data retention and phone reassignment need review before any real deployment.
+A grant lasts up to seven days and includes ongoing updates. Reapproval replaces that phone’s previous grant. Dose sharing reveals only medicine names and recorded times for taken doses within the same window. The API checks the exact credential, expiry, phone and elder authorization on every read. Migration `0004` retires phone-only grants and unused codes. A new review never restores old consent.
+
+### Review doctor applications
+
+The reviewer needs restricted access to the API host and its database. No doctor or caregiver account has permission to approve an application. Verification is manual. The application records a reviewer, decision time, register reference and deadline. It does not authenticate to a registry or monitor later changes.
+
+1. Run from `backend` using the same database as the API. For the local preview only, set `$env:DATABASE_URL='sqlite+aiosqlite:///./preview.db'` in a separate terminal. The Firebase USB pilot uses `$env:DATABASE_URL="sqlite+aiosqlite:///$($env:LOCALAPPDATA.Replace('\','/'))/MedSociete/pilot/firebase-pilot.db"`. Keep preview and pilot databases separate.
+2. Run `.\.venv\Scripts\python.exe review_doctor.py pending`. Treat the output as private. Compare the name, official council name, registration number and current standing against the [Indian Medical Register](https://nmc.org.in/information-desk/indian-medical-register) or issuing council. If the record is incomplete, verify directly with the council. Independently confirm the applicant’s identity and control of the sign-in phone using a trusted channel. A public registration number alone is insufficient.
+3. Leave an uncertain application pending or use `reject`. Only after both checks succeed, record a reference and a deadline no later than the registration expiry or 365 days from now, whichever comes first. Use a review reference without identity documents. The example below is for a **fictional preview application only**.
+
+```powershell
+$python = '.\.venv\Scripts\python.exe'
+$id = Read-Host 'Fictional pending application UUID'
+$until = (Get-Date).ToUniversalTime().AddDays(10).ToString('o')
+& $python review_doctor.py approve $id --reviewer demo-reviewer --source 'Fictional register' --until $until --identity-checked --register-checked
+& $python review_doctor.py active
+```
+
+For an approval withdrawn later, use `& $python review_doctor.py revoke $id --reviewer demo-reviewer`. Use `reject` on a pending application. A new request needs its own review. Council and registration comparisons ignore case and normalize council spacing. Reviewers must check aliases and spelling variants. Recheck standing and phone ownership when information changes. This pilot still requires production access controls, retention planning and privacy review.
 
 ### Weekly reports
 

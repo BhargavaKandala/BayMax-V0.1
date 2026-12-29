@@ -109,6 +109,10 @@ async def family_alert(api, elder, invite, carer, send):
 
 
 async def doctor_access(api, elder, phone, token):
+    from app.api.v1.credentials import decide
+    from app.core.config import utcnow
+    from app.core.db import Session
+
     login = await api.post(
         "auth/verify-otp",
         json={"phone_number": phone, "firebase_id_token": token, "doctor_view": True},
@@ -117,10 +121,21 @@ async def doctor_access(api, elder, phone, token):
     viewer = {"Authorization": "Bearer " + login.json()["access_token"]}
     assert (await api.get("profiles/me", headers=viewer)).status_code == 401
     assert not (await api.get("doctor/shares", headers=viewer)).json()["shares"]
+    assert (await api.post("doctor/code", headers=viewer)).status_code == 403
+    application = await api.post(
+        "doctor/credential",
+        headers=viewer,
+        json={"full_name": "Demo Doctor", "council": "Test Council", "registration": "TEST-01"},
+    )
+    cid = application.json()["id"]
+    async with Session() as db:
+        await decide(db, UUID(cid), "approve", "demo", "test register", utcnow() + timedelta(days=10))
     code = (await api.post("doctor/code", headers=viewer)).json()["code"]
     await api.post("vitals", headers=elder, json=[{"kind": "PULSE", "value": 72}])
     grant = await api.post(
-        "doctor/consent", headers=elder, json={"phone": phone, "code": code, "approve": True}
+        "doctor/consent",
+        headers=elder,
+        json={"phone": phone, "code": code, "approve": True, "credential_id": cid},
     )
     key = grant.json()["id"]
     path = "doctor/shares/" + key

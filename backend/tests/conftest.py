@@ -39,7 +39,7 @@ async def client(monkeypatch):
         if cluster:
             # Exercise the real Alembic migration. Production validation stays intact.
             assert await conn.scalar(text("select current_database()")) == "ms_test_" + cluster
-            await conn.execute(text("TRUNCATE TABLE users CASCADE"))
+            await conn.execute(text("TRUNCATE TABLE users, doctor_credentials CASCADE"))
             monkeypatch.setattr(settings, "dev_otp", "123456")
         else:
             await conn.run_sync(Base.metadata.create_all)

@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
 const t = require('../src/i18n/en-IN.json');
 const base = 'http://127.0.0.1:8082';
 const suffix = String(Date.now()).slice(-8);
@@ -10,6 +12,98 @@ const text = (page, label) => page.getByText(label, { exact: true }).filter({ vi
 const tap = (page, key) => text(page, t[key]).click();
 const field = (page, label) => page.getByLabel(label, { exact: true }).filter({ visible: true });
 const phone = t.phone + '  (+91)';
+
+// Only the local SQLite preview and a freshly created fictional application.
+function review(id, action) {
+  assert.match(id, /^[a-f0-9-]{36}$/);
+  const cwd = path.resolve(__dirname, '../../backend');
+  const python = path.join(
+    cwd,
+    '.venv',
+    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
+  );
+  const args = ['review_doctor.py', action, id, '--reviewer', 'browser-test'];
+  if (action === 'approve')
+    args.push(
+      '--identity-checked',
+      '--register-checked',
+      '--source',
+      'Fictional register',
+      '--until',
+      new Date(Date.now() + 10 * 86400000).toISOString(),
+    );
+  execFileSync(python, args, {
+    cwd,
+    env: { ...process.env, DATABASE_URL: 'sqlite+aiosqlite:///./preview.db', FIREBASE_ENABLED: 'false' },
+  });
+}
+
+async function mockMeter(page) {
+  await page.evaluate(() => {
+    let disconnected = 0;
+    Object.defineProperty(navigator, 'bluetooth', {
+      value: {
+        async requestDevice({ filters }) {
+          const expected = filters[0].services[0];
+          const device = new EventTarget();
+          const measurement = new EventTarget();
+          const emit = (c, bytes) => {
+            c.value = new DataView(Uint8Array.from(bytes).buffer);
+            c.dispatchEvent(new Event('characteristicvaluechanged'));
+          };
+          measurement.startNotifications = async () => {
+            if (expected === 0x180d) emit(measurement, [6, 73]);
+            if (expected === 0x1810) emit(measurement, [1, 120, 0, 80, 0, 90, 0]);
+          };
+          const control = new EventTarget();
+          control.startNotifications = async () => {};
+          control.writeValueWithResponse = async (bytes) => {
+            if (String(bytes) !== '1,6') throw Error('Unexpected request');
+            const time = new Date(Date.now() + 330 * 60000);
+            const year = time.getUTCFullYear();
+            emit(measurement, [
+              2,
+              1,
+              0,
+              year & 255,
+              year >> 8,
+              time.getUTCMonth() + 1,
+              time.getUTCDate(),
+              time.getUTCHours(),
+              time.getUTCMinutes(),
+              0,
+              106,
+              0xb0,
+              17,
+            ]);
+            emit(control, [6, 0, 1, 1]);
+          };
+          device.gatt = {
+            async connect() {
+              return this;
+            },
+            disconnect() {
+              disconnected++;
+              window.disconnects = disconnected;
+            },
+            async getPrimaryService(service) {
+              if (service !== expected) throw Error();
+              return {
+                async getCharacteristic(id) {
+                  if (id === 0x2a52) return control;
+                  if (id === 0x2a34) throw new DOMException('Absent', 'NotFoundError');
+                  if (![0x2a35, 0x2a37, 0x2a18].includes(id)) throw Error();
+                  return measurement;
+                },
+              };
+            },
+          };
+          return device;
+        },
+      },
+    });
+  });
+}
 
 async function login(browser, role, number) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -84,7 +178,46 @@ async function run() {
     await tap(e, 'deleteReading');
     await text(e, t.noReadings).waitFor();
 
+    await mockMeter(e);
+    await tap(e, 'bluetooth');
+    await text(e, t.checkMeter).waitFor();
+    await text(e, '73 bpm').waitFor();
+    if (process.env.MS_SCREENSHOTS)
+      await e.screenshot({ path: 'tmp/s6-ble.png', animations: 'disabled' });
+    await tap(e, 'cancel');
+    await text(e, t.noReadings).waitFor();
+    await tap(e, 'bluetooth');
+    await text(e, t.checkMeter).waitFor();
+    await tap(e, 'save');
+    await text(e, '73 bpm').waitFor();
+    await tap(e, 'BP');
+    await tap(e, 'bluetooth');
+    await text(e, t.bleError).waitFor();
+    await tap(e, 'cancel');
+    await tap(e, 'GLUCOSE');
+    await tap(e, 'bluetooth');
+    await text(e, t.checkMeter).waitFor();
+    await tap(e, 'save');
+    await text(e, '106 mg/dL').waitFor();
+    assert.equal(await e.evaluate(() => window.disconnects), 4);
+
     const d = await login(browser, 'doctorView', doctor);
+    await field(d, t.name).fill('Sample Doctor');
+    await field(d, t.council).fill('Demo council');
+    await field(d, t.regNumber).fill('SIM-' + suffix);
+    const submitted = d.waitForResponse(
+      (r) => r.url().endsWith('/doctor/credential') && r.request().method() === 'POST',
+    );
+    await tap(d, 'requestReview');
+    const info = await (await submitted).json();
+    assert.equal(info.status, 'PENDING');
+    await text(d, t.reviewPending).waitFor();
+    assert.equal(await text(d, t.makeCode).count(), 0);
+    review(info.id, 'approve');
+    await tap(d, 'refresh');
+    await text(d, t.verifiedDoctor).waitFor();
+    if (process.env.MS_SCREENSHOTS)
+      await d.screenshot({ path: 'tmp/s6-review.png', animations: 'disabled' });
     await tap(d, 'makeCode');
     const code = await d.getByText(/^[0-9]{8}$/).innerText();
     await tap(e, 'doctorShare');
@@ -93,6 +226,8 @@ async function run() {
     await field(e, t.pairCode).fill(code);
     await tap(e, 'continue');
     await text(e, t.vitalsOnly).waitFor();
+    await text(e, 'Sample Doctor').waitFor();
+    await text(e, t.verifiedDoctor).waitFor();
     await tap(d, 'refresh');
     await text(d, t.noShares).waitFor();
     await tap(e, 'approveShare');
@@ -108,11 +243,15 @@ async function run() {
     await text(e, t.noShares).waitFor();
     await text(d, t.noShares).waitFor();
     assert.equal(await text(d, '102 mg/dL').count(), 0);
+    review(info.id, 'revoke');
+    await tap(d, 'refresh');
+    await text(d, t.reviewEnded).waitFor();
+    assert.equal(await text(d, t.makeCode).count(), 0);
     await tap(d, 'signOut');
     await text(d, t.continue).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      'Vitals, range, CSV, deletion, explicit consent, read-only view, revocation and logout passed',
+      'Vitals, simulated Bluetooth, registration review, explicit consent, read-only access, both revocations and logout passed',
     );
   } finally {
     await browser.close();

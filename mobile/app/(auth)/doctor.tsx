@@ -2,9 +2,13 @@ import { useCallback, useState } from 'react';
 import { AppState } from 'react-native';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useApp } from '@/state';
-import { Button, Card, Label, Notice, Page } from '@/ui';
+import { Button, Card, Field, Label, Notice, Page } from '@/ui';
 import { api, get } from '@/services/apiClient';
-import { Kind, Picker, Reading, Readings, stamp } from '@/Vitals';
+import { DoctorIdentity, Registration, Kind, Picker, Reading, Readings, stamp } from '@/Vitals';
+
+type Review =
+  | (DoctorIdentity & { status: 'VERIFIED' })
+  | { status: 'NEW' | 'PENDING' | 'EXPIRED' | 'REVOKED' | 'REJECTED' };
 
 type Grant = { id: string; full_name: string; expires_at: string };
 type Report = {
@@ -20,6 +24,10 @@ export default function Doctor() {
   const [active, select] = useState<Grant | null>(null);
   const [report, show] = useState<Report | null>(null);
   const [invite, issue] = useState<Invite | null>(null);
+  const [review, update] = useState<Review | null>(null);
+  const [name, setName] = useState(''),
+    [council, setCouncil] = useState(''),
+    [registration, setRegistration] = useState('');
   const [error, fail] = useState(false),
     [busy, wait] = useState(false);
   const [kind, pick] = useState<Kind>('BP');
@@ -31,6 +39,7 @@ export default function Doctor() {
       let alive = true,
         pending = false;
       function clear() {
+        update(null);
         show(null);
         list([]);
       }
@@ -42,8 +51,16 @@ export default function Doctor() {
             const data = await api<Report>('/doctor/shares/' + active.id);
             if (alive && AppState.currentState === 'active') show(data);
           } else {
-            const data = await api<{ shares: Grant[] }>('/doctor/shares');
-            if (alive && AppState.currentState === 'active') list(data.shares);
+            const status = await api<Review>('/doctor/credential');
+            const data =
+              status.status === 'VERIFIED'
+                ? await api<{ shares: Grant[] }>('/doctor/shares')
+                : { shares: [] };
+            if (alive && AppState.currentState === 'active') {
+              update(status);
+              if (status.status !== 'VERIFIED') issue(null);
+              list(data.shares);
+            }
           }
           if (alive) fail(false);
         } catch {
@@ -75,6 +92,18 @@ export default function Doctor() {
     }, [active, signedIn, version]),
   );
   if (!signedIn) return <Redirect href="/welcome" />;
+  async function apply() {
+    wait(true);
+    try {
+      await api('/doctor/credential', { full_name: name, council, registration });
+      refresh((v) => v + 1);
+      fail(false);
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
   async function code() {
     wait(true);
     try {
@@ -119,35 +148,73 @@ export default function Doctor() {
         )
       ) : (
         <>
-          <Label>{t('doctorHint')}</Label>
-          {invite && (
+          {!review ? (
+            <Label>{t('loading')}</Label>
+          ) : review.status === 'VERIFIED' ? (
+            <>
+              <Card>
+                <Registration doctor={review} />
+              </Card>
+              <Label>{t('doctorHint')}</Label>
+              {invite && (
+                <Card>
+                  <Label center heavy size={32}>
+                    {invite.code}
+                  </Label>
+                  <Label>
+                    {t('expires')} · {stamp(invite.expires_at)}
+                  </Label>
+                </Card>
+              )}
+              <Button title={t('makeCode')} onPress={code} loading={busy} />
+              {!grants.length && !error && <Label>{t('noShares')}</Label>}
+              {grants.map((g) => (
+                <Card key={g.id}>
+                  <Label>
+                    {t('expires')} · {stamp(g.expires_at)}
+                  </Label>
+                  <Button
+                    title={g.full_name}
+                    onPress={() => {
+                      issue(null);
+                      pick('BP');
+                      select(g);
+                    }}
+                  />
+                </Card>
+              ))}
+            </>
+          ) : review.status === 'PENDING' ? (
             <Card>
-              <Label center heavy size={32}>
-                {invite.code}
-              </Label>
-              <Label>
-                {t('expires')} · {stamp(invite.expires_at)}
-              </Label>
+              <Label bold>{t('reviewPending')}</Label>
+              <Label>{t('reviewHint')}</Label>
             </Card>
-          )}
-          <Button title={t('makeCode')} onPress={code} loading={busy} />
-          <Button title={t('refresh')} kind="outline" onPress={() => refresh((v) => v + 1)} />
-          {!grants.length && !error && <Label>{t('noShares')}</Label>}
-          {grants.map((g) => (
-            <Card key={g.id}>
-              <Label>
-                {t('expires')} · {stamp(g.expires_at)}
-              </Label>
-              <Button
-                title={g.full_name}
-                onPress={() => {
-                  issue(null);
-                  pick('BP');
-                  select(g);
-                }}
+          ) : (
+            <>
+              {review.status !== 'NEW' && <Notice text={t('reviewEnded')} />}
+              <Label>{t('reviewHint')}</Label>
+              <Field label={t('name')} value={name} onChangeText={setName} maxLength={120} />
+              <Field label={t('council')} value={council} onChangeText={setCouncil} maxLength={100} />
+              <Field
+                label={t('regNumber')}
+                value={registration}
+                onChangeText={setRegistration}
+                autoCapitalize="characters"
+                maxLength={40}
               />
-            </Card>
-          ))}
+              <Button
+                title={t('requestReview')}
+                loading={busy}
+                disabled={
+                  name.trim().length < 2 ||
+                  council.trim().length < 2 ||
+                  !/^[a-zA-Z0-9][a-zA-Z0-9./-]+$/.test(registration.trim())
+                }
+                onPress={apply}
+              />
+            </>
+          )}
+          <Button title={t('refresh')} kind="outline" onPress={() => refresh((v) => v + 1)} />
         </>
       )}
       <Button title={t('signOut')} kind="plain" onPress={() => void logout()} />

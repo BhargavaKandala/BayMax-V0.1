@@ -4,7 +4,11 @@ Use synthetic profiles for all development and device checks.
 
 ## Local build results
 
-All 35 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database through revision 0003, reversed the migrations and reapplied them. All 25 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+All 39 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database through revision 0004, reversed the migrations and reapplied them. All 28 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+
+Sprint 6 verifies that registration review must precede code issuance and that expired or revoked credentials close reports and codes, even after a new application succeeds. The tests cover duplicate registrations, forged approvals, a mismatched credential, legacy grants and a review deadline shorter than seven days. A local SQLite upgrade was repeated to check that old codes and grants stayed disabled. The no-cost Firebase emulator verified pending and approved doctor access.
+
+Three mobile tests exercise BLE packet parsing for pulse, glucose and pressure with malformed, unsupported, flagged and stale readings. The Chrome test simulated a Bluetooth device, confirmed cancellation and disconnect, rejected kPa, imported pulse and glucose, and exercised the reviewer CLI on the preview database. No physical meter, clinical registration or real patient record was used. Repeat these checks using the [Sprint 6 guide](docs/wiki/Sprint-6.md).
 
 Sprint 5 tests cover per-elder isolation, invalid and duplicate batches, pairing-code reuse, mismatched phones, expiry, narrower consent and revocation. The Firebase emulator verified that an existing caregiver signing in as a viewer starts with no grants. Two isolated Chrome sessions exercised manual recording, device CSV import, range flags, CSV download, deletion, approval, a read-only report without doses, revocation and sign-out. Run `npm run test:vitals` in `mobile` with the local preview running.
 
@@ -16,7 +20,7 @@ Chrome checked the history and callback screens at 360 × 740 in all six languag
 
 The [no-cost Firebase check](FIREBASE.md#local-verification-without-sms) signed in two fictional users through the Auth emulator and rejected incorrect codes, a mismatched number, a disabled account, a demo code and mixed proof. The two profiles linked and exchanged an SOS. The test intercepted the SDK send and verified a single message with an opaque event ID, recipient-only retrieval and separate display and human acknowledgements. Simulated Android interfaces covered automatic and manual sign-in, token refresh and stale tokens.
 
-The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,473,687 bytes. Its SHA-256 is `399F5759B9A2FA9B0118B0E7DE1BF58B12743A4189C4F789FD94E054A8DB520E`. Both APK bundles include Sprint 5 vitals and doctor sharing alongside weekly reports.
+The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,494,167 bytes. Its SHA-256 is `E8F12527FD04ADFC193D91E95A54904EE16183E8D9CF298C1908DAB893C062A8`. Both APK bundles include the native Bluetooth module, connect permission, registration review and consent preview. Neither requests Bluetooth scan or advertising privileges.
 
 The [Firebase pilot](FIREBASE.md) has phone sign-in enabled for India. Google accepted the pilot's Auth lookup and FCM validation requests through HTTP v1 and the Admin SDK. The private API rejected a demo code and an invalid token. No real SMS or external notification was sent.
 
@@ -34,12 +38,12 @@ TypeScript, Python lint, the web export and Gradle's Android release build succe
 
 | Check | Verified result |
 | --- | --- |
-| File | `BayMax-Stage1-arm64.apk`, 37,813,906 bytes, below 40 MB |
+| File | `BayMax-Stage1-arm64.apk`, 37,835,470 bytes, below 40 MB |
 | Application | `in.medsociete.companion`, version 0.1.0, ARM64 only, target SDK 36 |
 | Signing | APK Signature Scheme v2 verified with one development signer |
 | Contents | Hermes bundle, local demo, test endpoint, chime audio, offline speech filter and volume handling |
 | Permissions | Notification, exact alarm and boot permissions present. Camera, microphone, overlay, external storage, direct calls and direct SMS permissions absent. |
-| SHA-256 | `CA312FBAB9D84108072018DAA48908013C991558AC17BD92EDF19B044965F791` |
+| SHA-256 | `FF5B266F7B4972473D7782CDEB96FE2B7887011A4AAD559F834F09971DA3FFFA` |
 
 Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A new build may have a different hash. The package has a development signing key, a fixed test code and a local HTTP endpoint. It is for testing with fictional data only.
 
@@ -65,6 +69,7 @@ From `mobile`, run `npm run typecheck`, `npm test`, and `npm run test:api`. With
 5. Keep another test dose unconfirmed while both devices are connected. Verify an alert appears within one worker interval after five minutes, tap the call action and cancel in the dialer. Test with missed-dose notifications disabled. An offline confirmation can arrive after a server alert.
 6. Change the schedule from the caretaker phone. Verify the elder receives new alarms and obsolete alarms are cancelled. Repeat after a reboot and across midnight in India.
 7. Test doctor sharing with fictional profiles on separate devices. Verify the recipient number, reject an incorrect code, enable and remove dose access, then revoke while the viewer has the report open. Check the Android CSV share sheet without sending anything.
-8. Measure release APK size, battery use, large text, screen reader order, and foreground and background timing. Verify behavior when notification permission or exact-alarm permission is denied.
+8. On a physical phone and compatible test meters, check denied permission, timeout, disconnect, reconnection, timestamps, units, repeated records and cancellation. Compare each preview with the meter. Verify that revoking a registration closes an open report.
+9. Measure release APK size, battery use, large text, screen reader order, and foreground and background timing. Verify behavior when notification permission or exact-alarm permission is denied.
 
 Do not use the local test code or sample database in a deployed environment. Deployment still requires HTTPS, secrets management, live database and notification tests, consent and retention review, and an operational plan for failed or delayed alerts.

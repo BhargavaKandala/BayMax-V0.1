@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1 import (
     auth,
     care_links,
+    credentials,
     history,
     inbox,
     medications,
@@ -70,5 +71,17 @@ async def health():
     return {"status": "ok"}
 
 
-for module in (auth, profiles, care_links, medications, sync, inbox, sos, history, weekly, vitals):
+for module in (
+    auth,
+    profiles,
+    care_links,
+    medications,
+    sync,
+    inbox,
+    sos,
+    history,
+    weekly,
+    vitals,
+    credentials,
+):
     app.include_router(module.router, prefix="/api/v1")
