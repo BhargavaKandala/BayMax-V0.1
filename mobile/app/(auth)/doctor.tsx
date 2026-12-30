@@ -2,17 +2,14 @@ import { useCallback, useState } from 'react';
 import { AppState } from 'react-native';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useApp } from '@/state';
-import { Button, Card, Field, Label, Notice, Page } from '@/ui';
+import { Button, Card, Label, Notice, Page } from '@/ui';
 import { api, get } from '@/services/apiClient';
-import { DoctorIdentity, Registration, stamp } from '@/Vitals';
+import { Registration, stamp } from '@/Vitals';
 import { DoctorDashboard } from '@/DoctorDashboard';
 import type { Report } from '@/doctorStats';
 import { C } from '@/theme/tokens';
 
-type Review = { provider?: string; registry_result?: string } & (
-  | (DoctorIdentity & { status: 'VERIFIED' })
-  | { status: 'NEW' | 'PENDING' | 'EXPIRED' | 'REVOKED' | 'REJECTED' | 'ON_HOLD' }
-);
+import { CheckTimes, DoctorApplication, Review } from '@/DoctorApplication';
 
 type Grant = { id: string; full_name: string; expires_at: string };
 type Invite = { code: string; expires_at: string };
@@ -24,9 +21,6 @@ export default function Doctor() {
   const [report, show] = useState<Report | null>(null);
   const [invite, issue] = useState<Invite | null>(null);
   const [review, update] = useState<Review | null>(null);
-  const [name, setName] = useState(''),
-    [council, setCouncil] = useState(''),
-    [registration, setRegistration] = useState('');
   const [error, fail] = useState(false),
     [busy, wait] = useState(false);
   const [version, refresh] = useState(0);
@@ -90,18 +84,6 @@ export default function Doctor() {
     }, [active, signedIn, version]),
   );
   if (!signedIn) return <Redirect href="/welcome" />;
-  async function apply() {
-    wait(true);
-    try {
-      await api('/doctor/credential', { full_name: name, council, registration });
-      refresh((v) => v + 1);
-      fail(false);
-    } catch {
-      fail(true);
-    } finally {
-      wait(false);
-    }
-  }
   async function code() {
     wait(true);
     try {
@@ -133,6 +115,7 @@ export default function Doctor() {
             <>
               <Card>
                 <Registration doctor={review} />
+                <CheckTimes review={review} />
               </Card>
               {!!grants.length && (
                 <Card tint={C.mint}>
@@ -173,53 +156,12 @@ export default function Doctor() {
               <Label>{t('doctorHint')}</Label>
               <Button title={t('makeCode')} onPress={code} loading={busy} />
             </>
-          ) : review.status === 'PENDING' || review.status === 'ON_HOLD' ? (
-            <Card>
-              <Label bold>{t(review.status === 'ON_HOLD' ? 'registryHold' : 'reviewPending')}</Label>
-              <Label>
-                {t(
-                  review.registry_result === 'MATCH'
-                    ? 'identityPending'
-                    : review.registry_result === 'UNAVAILABLE'
-                      ? 'registryUnavailable'
-                      : review.registry_result === 'REVIEW'
-                        ? 'registryReview'
-                        : 'reviewHint',
-                )}
-              </Label>
-            </Card>
           ) : (
-            <>
-              {review.status !== 'NEW' && <Notice text={t('reviewEnded')} />}
-              <Label>
-                {t(
-                  review.provider === 'DOCTRACE'
-                    ? 'registryNotice'
-                    : review.provider === 'EXPORT'
-                      ? 'exportNotice'
-                      : 'reviewHint',
-                )}
-              </Label>
-              <Field label={t('name')} value={name} onChangeText={setName} maxLength={120} />
-              <Field label={t('council')} value={council} onChangeText={setCouncil} maxLength={100} />
-              <Field
-                label={t('regNumber')}
-                value={registration}
-                onChangeText={setRegistration}
-                autoCapitalize="characters"
-                maxLength={40}
-              />
-              <Button
-                title={t('requestReview')}
-                loading={busy}
-                disabled={
-                  name.trim().length < 2 ||
-                  council.trim().length < 2 ||
-                  !/^[a-zA-Z0-9][a-zA-Z0-9./-]+$/.test(registration.trim())
-                }
-                onPress={apply}
-              />
-            </>
+            <DoctorApplication
+              key={('id' in review ? review.id : review.status) + '-' + review.provider}
+              review={review}
+              refresh={() => refresh((v) => v + 1)}
+            />
           )}
           <Button title={t('refresh')} kind="outline" onPress={() => refresh((v) => v + 1)} />
         </>

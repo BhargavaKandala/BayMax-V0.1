@@ -210,16 +210,34 @@ async function run() {
     assert.equal(await e.evaluate(() => window.disconnects), 4);
 
     const d = await login(browser, 'doctorView', doctor);
+    await field(d, t.name).fill('Test Applicant');
+    await field(d, t.council).fill('Demo council');
+    await field(d, t.regNumber).fill('TEST-' + suffix);
+    await tap(d, 'requestReview');
+    await tap(d, 'withdrawApplication');
+    await tap(d, 'cancel');
+    await tap(d, 'withdrawApplication');
+    await tap(d, 'confirmWithdrawal');
+    await text(d, t.withdrawn).waitFor();
+    assert.equal(await field(d, t.name).inputValue(), '');
     await field(d, t.name).fill('Sample Doctor');
     await field(d, t.council).fill('Demo council');
+    await field(d, t.regNumber).fill('OLD-' + suffix);
+    await tap(d, 'requestReview');
+    await tap(d, 'editApplication');
+    assert.equal(await field(d, t.regNumber).inputValue(), 'OLD-' + suffix);
     await field(d, t.regNumber).fill('SIM-' + suffix);
     const submitted = d.waitForResponse(
       (r) => r.url().endsWith('/doctor/credential') && r.request().method() === 'POST',
     );
-    await tap(d, 'requestReview');
+    await tap(d, 'resubmit');
     const info = await (await submitted).json();
     assert.equal(info.status, 'PENDING');
+    assert.equal(info.registration, 'SIM-' + suffix);
     await text(d, t.reviewPending).waitFor();
+    await text(d, t.manualReview).waitFor();
+    if (process.env.MS_SCREENSHOTS)
+      await d.screenshot({ path: 'tmp/s10-pending.png', animations: 'disabled' });
     assert.equal(await text(d, t.makeCode).count(), 0);
     review(info.id, 'approve');
     await tap(d, 'refresh');
@@ -317,7 +335,7 @@ async function run() {
     await text(d, t.continue).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      'Vitals, Bluetooth simulation, registration, PDF download, activity history, PDF-only and full revocation passed',
+      'Vitals, registration withdrawal, correction, review, PDF download, history and revocation passed',
     );
   } finally {
     await browser.close();

@@ -57,7 +57,8 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | --- | --- |
 | `POST /auth/verify-otp` | Exchange a Firebase ID token or the configured local test code for a bearer token. Pass `doctor_view: true` to open only the doctor endpoints. |
 | `GET /vitals`, `POST /vitals`, `DELETE /vitals/{reading_id}` | Elders can read their last 30 days and active grants, add a batch of 1–100 readings or remove one reading. |
-| `GET /doctor/credential`, `POST /doctor/credential` | Read the viewer’s application or submit `full_name`, `council` and `registration`. The API has no approval endpoint for credentials. |
+| `GET /doctor/credential`, `POST /doctor/credential` | Read the viewer’s application or submit `full_name`, `council` and `registration`. To replace a pending application, include its UUID in `replaces`. DocTrace submissions require `allow_doctrace: true`. |
+| `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
 | `POST /doctor/preview` | Match the elder’s submitted phone and code. Review the returned doctor identity and send its `id` as `credential_id` with consent. |
 | `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Optional `include_doses` and `allow_pdf` each default to false. |
@@ -114,7 +115,7 @@ Report labels are English. The Windows pilot uses Nirmala for Indian scripts. On
 
 ### Automated registry checks
 
-Apply migration `0007` before starting the API or worker on PostgreSQL. SQLite adds the registry fields, PDF permission and activity table at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+Apply migration `0008` before starting the API or worker on PostgreSQL. SQLite adds the registry fields, PDF permission, activity and pilot usage tables at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
 
 | Server configuration | Behavior |
 | --- | --- |
@@ -122,7 +123,13 @@ Apply migration `0007` before starting the API or worker on PostgreSQL. SQLite a
 | `DOCTOR_REGISTRY_FILE` | Absolute path to a trusted UTF-8 JSON export outside the repository. An exact record with a verified phone can qualify for automatic approval. |
 | `DOCTRACE_API_KEY` | Server-only key for [DocTrace verification](https://doctrace.scangeni.us/). Only the council and registration number are sent. The response must match the applicant’s name, council and registration, show active status and clean standing with no orders, and include fresh provenance. Independent identity and phone confirmation is still required. |
 
-DocTrace is an independent service. No live provider key is included. Confirm authorization, terms and lookup costs before enabling it. Keep the key out of mobile builds, logs and Git. The local OTP preview disables live lookup. The server stores only the provider, outcome and timing alongside the existing application and decision fields.
+DocTrace is an independent service. No live provider key is included. Confirm authorization, terms and lookup costs before enabling it. Keep the key out of mobile builds, logs and Git. The local OTP preview disables live lookup. The credential records the provider, outcome and timing. A separate lookup table holds an attempt ID, time, HTTP status and reported remaining quota. It contains no keys or practitioner identifiers.
+
+**Application changes** — The response distinguishes `provider` for new applications from `registry` on the current record. Doctors may correct a pending application by submitting a fresh request with `replaces`. The server withdraws the old record and creates the replacement in one transaction. Invalid replacements leave the original pending. The previous ID cannot receive approval. Withdrawal retains the original record and closes future checks. A request already sent may finish. A live DocTrace submission without explicit opt-in returns 409, including from older clients. Update mobile clients before enabling live checks.
+
+**Pilot usage** — From the root, run `.\start-firebase.ps1 -Review @('usage')` after starting the updated pilot. For a standalone server, run `review_doctor.py usage` with its database settings. Neither command makes a provider lookup. The [Sprint 10 guide](../docs/wiki/Sprint-10.md) explains each field.
+
+The API, scheduled worker and reviewer reserve attempts in the same database before calling DocTrace. The default `DOCTRACE_MAX_ATTEMPTS` is 100. Set it consistently to a smaller integer for a partly used key, or zero to pause calls. There is no automatic reset. The counter includes failed and interrupted reservations. It cannot account for other databases or external uses of the key. A zero reported balance also blocks new calls. The rolling one-minute limit is 60 reservations, and HTTP 429 pauses attempts for the rest of the one-minute window. Blocked requests produce `UNAVAILABLE` and cannot grant access. A new key alone does not clear the previous history. Confirm provider limits before any budget change.
 
 For an export, use a restricted, read-only file supplied through a trusted channel. Replace it atomically. Its issuer must independently verify any `verified_phone` association. Omit that field when unknown. The API trusts the configured file and does not validate its issuer. Never accept an applicant-uploaded file here.
 

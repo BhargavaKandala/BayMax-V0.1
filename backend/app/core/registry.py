@@ -7,12 +7,13 @@ from pathlib import Path
 
 import httpx
 from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings, utcnow
-from app.core.db import Session, lock_writes
+from app.core.db import Session, is_sqlite, lock_writes
 from app.models.tables import DoctorCredential as Credential
+from app.models.tables import DocTraceAttempt
 from app.schemas.dto import Phone
 
 DAY = timedelta(days=1)
@@ -70,15 +71,67 @@ def from_file(c):
     return ("BOUND" if r.verified_phone else "MATCH"), min(data.as_of + DAY, r.valid_until)
 
 
-async def from_doctrace(c):
+async def pilot_usage(db):
+    # The pilot table is bounded at 100 rows, including interrupted requests.
+    attempts = (
+        await db.scalars(select(DocTraceAttempt).order_by(DocTraceAttempt.started_at.desc()))
+    ).all()
+    minute = utcnow() - timedelta(minutes=1)
+    recent = [a for a in attempts if a.started_at > minute]
+    remaining = min((a.remaining for a in attempts if a.remaining is not None), default=None)
+    reason = None
+    if remaining == 0:
+        reason = "Provider quota exhausted"
+    elif len(attempts) >= settings.doctrace_max_attempts:
+        reason = "Local attempt limit reached"
+    elif len(recent) >= 60 or any(a.http_status == 429 for a in recent):
+        reason = "Rate limit cooldown"
+    return {
+        "attempts": len(attempts),
+        "limit": settings.doctrace_max_attempts,
+        "remaining": remaining,
+        "last_http": attempts[0].http_status if attempts else None,
+        "blocked": reason,
+    }
+
+
+async def reserve_attempt(db, key, previous):
+    # Serialize reservations across processes. Never hold the lock during HTTPS.
+    if is_sqlite:
+        await lock_writes(db)
+    else:
+        await db.execute(text("LOCK TABLE doctrace_attempts IN SHARE ROW EXCLUSIVE MODE"))
+    current = await db.scalar(
+        select(Credential.id).where(
+            Credential.id == key,
+            Credential.status.in_(("PENDING", "VERIFIED")),
+            Credential.registry_checked == previous,
+            Credential.registry == "DOCTRACE",
+        )
+    )
+    attempt = None
+    if current and not (await pilot_usage(db))["blocked"]:
+        attempt = DocTraceAttempt()
+        db.add(attempt)
+    await db.commit()
+    return attempt
+
+
+async def from_doctrace(c, attempt):
     async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
         response = await client.get(
             DOCTRACE,
             params={"council": c.council, "reg_no": c.registration},
             headers={"Authorization": "Bearer " + settings.doctrace_api_key.get_secret_value()},
         )
+    attempt.http_status = response.status_code
+    remaining = response.headers.get("X-Quota-Remaining", "").strip()
+    if remaining.isascii() and remaining.isdigit() and len(remaining) <= 9:
+        attempt.remaining = int(remaining)
     if response.status_code == 404:
         return "REVIEW", None
+    if response.status_code == 403 and b"QUOTA_EXHAUSTED" in response.content:
+        attempt.remaining = 0
     if response.status_code in (401, 403, 429):
         logging.getLogger(__name__).warning(
             "DocTrace HTTP %d. Check pilot key, permissions and quota.", response.status_code
@@ -88,8 +141,10 @@ async def from_doctrace(c):
     data = response.json()
     if data.get("ok") is not True:
         return "UNAVAILABLE", None
-    if data.get("verified") is not True:
+    if data.get("verified") is False:
         return "REVIEW", None
+    if data.get("verified") is not True:
+        return "UNAVAILABLE", None
     p, standing = data["practitioner"], data["disciplinary_standing"]
     provenance = data["statutory_provenance"]
     checked = datetime.fromisoformat(provenance["verified_at"])
@@ -115,11 +170,14 @@ async def check_registration(db, c):
     if not source or source != provider():
         return c
     await db.commit()
+    attempt = await reserve_attempt(db, key, previous) if source == "DOCTRACE" else None
     try:
         if source == "EXPORT":
             outcome, until = await asyncio.to_thread(from_file, c)
+        elif attempt is None:
+            outcome, until = "UNAVAILABLE", None
         else:
-            outcome, until = await asyncio.wait_for(from_doctrace(c), timeout=8)
+            outcome, until = await asyncio.wait_for(from_doctrace(c, attempt), timeout=8)
     except (
         httpx.HTTPError,
         OSError,
@@ -134,6 +192,7 @@ async def check_registration(db, c):
     await lock_writes(db)
     c = await db.get(Credential, key, populate_existing=True, with_for_update=True)
     if c.status not in ("PENDING", "VERIFIED") or c.registry_checked != previous:
+        await db.commit()
         return c
     now = utcnow()
     c.registry_result, c.registry_checked, c.registry_until = outcome, now, until

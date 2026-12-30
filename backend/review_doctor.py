@@ -9,13 +9,13 @@ from sqlalchemy import select
 
 from app.api.v1.credentials import Credential, decide, verified
 from app.core.db import Session, engine
-from app.core.registry import check_registration
+from app.core.registry import check_registration, pilot_usage, provider
 
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=["pending", "active", "approve", "reject", "revoke", "recheck"]
+        "action", choices=["pending", "active", "approve", "reject", "revoke", "recheck", "usage"]
     )
     parser.add_argument("id", type=UUID, nargs="?")
     parser.add_argument("--reviewer")
@@ -34,7 +34,7 @@ async def main():
     args = parser.parse_args()
     if args.action == "recheck" and not args.id:
         parser.error("Supply application ID")
-    if args.action not in ("pending", "active", "recheck") and not (args.id and args.reviewer):
+    if args.action not in ("pending", "active", "recheck", "usage") and not (args.id and args.reviewer):
         parser.error("Supply application ID and --reviewer")
     if args.action == "approve":
         if not (args.identity_checked and args.until and args.until.tzinfo):
@@ -42,6 +42,17 @@ async def main():
         args.until = args.until.astimezone(UTC)
     try:
         async with Session() as db:
+            if args.action == "usage":
+                stats = await pilot_usage(db)
+                print("Registry source", provider() or "MANUAL")
+                print("Local attempts", stats["attempts"], "/", stats["limit"])
+                print("Last HTTP status", stats["last_http"] or "unknown")
+                print(
+                    "Lowest reported quota remaining",
+                    stats["remaining"] if stats["remaining"] is not None else "unknown",
+                )
+                print("Local guard", stats["blocked"] or "open")
+                return
             if args.action in ("pending", "active"):
                 where = verified() if args.action == "active" else (Credential.status == "PENDING",)
                 for c in await db.scalars(select(Credential).where(*where)):
@@ -61,7 +72,11 @@ async def main():
                 if not c:
                     parser.error("Unknown application")
                 if args.action == "recheck":
-                    if not c.registry or c.status not in ("PENDING", "VERIFIED"):
+                    if (
+                        not c.registry
+                        or c.registry != provider()
+                        or c.status not in ("PENDING", "VERIFIED")
+                    ):
                         parser.error("Application is not eligible for a registry check")
                     print((await check_registration(db, c)).registry_result)
                     return

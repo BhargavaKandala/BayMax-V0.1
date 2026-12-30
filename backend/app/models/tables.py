@@ -74,6 +74,16 @@ class Vital(Base):
     measured_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
+class DocTraceAttempt(Base):
+    """Shared pilot budget. No credential, key, or practitioner identifiers."""
+
+    __tablename__ = "doctrace_attempts"
+    id: Mapped[UUID] = uid()
+    started_at: Mapped[datetime] = created()
+    http_status: Mapped[int | None]
+    remaining: Mapped[int | None]
+
+
 class DoctorCredential(Base):
     __tablename__ = "doctor_credentials"
     id: Mapped[UUID] = uid()

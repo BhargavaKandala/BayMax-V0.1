@@ -16,7 +16,8 @@ if os.environ.get("GCLOUD_PROJECT") != PROJECT:
 
 os.chdir(Path(__file__).resolve().parent)
 os.environ.update(
-    DOCTRACE_API_KEY="", DOCTOR_REGISTRY_FILE="",
+    DOCTRACE_API_KEY="",
+    DOCTOR_REGISTRY_FILE="",
     DATABASE_URL="sqlite+aiosqlite:///:memory:",
     FIREBASE_ENABLED="false",
     WORKER_ENABLED="false",
@@ -128,7 +129,23 @@ async def doctor_access(api, elder, phone, token):
         headers=viewer,
         json={"full_name": "Demo Doctor", "council": "Test Council", "registration": "TEST-01"},
     )
-    cid = application.json()["id"]
+    original = application.json()["id"]
+    replacement_request = await api.post(
+        "doctor/credential",
+        headers=viewer,
+        json={
+            "replaces": original,
+            "full_name": "Demo Doctor",
+            "council": "Test Council",
+            "registration": "TEST-02",
+        },
+    )
+    cid = replacement_request.json()["id"]
+    assert cid != original
+    assert (await api.delete("doctor/credential/" + original, headers=viewer)).status_code == 409
+    assert (await api.delete("doctor/credential/" + cid, headers=elder)).status_code == 401
+    assert (await api.post("doctor/code", headers=viewer)).status_code == 403
+    print("Passed doctor application correction and isolation.")
     async with Session() as db:
         await decide(db, UUID(cid), "approve", "demo", "test register", utcnow() + timedelta(days=10))
     code = (await api.post("doctor/code", headers=viewer)).json()["code"]

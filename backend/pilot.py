@@ -32,7 +32,7 @@ def main():
 
     os.environ.pop("DOCTRACE_API_KEY", None)  # Keep it out of Firebase CLI subprocesses.
     if settings.doctrace_api_key:
-        print("DocTrace configured. Authentication will be checked on the first application.")
+        print("DocTrace configured. Configuration alone does not confirm authentication.")
     if sys.argv[1:2] == ["--review"]:
         if not Path("firebase-pilot.db").is_file():
             raise SystemExit("Start the pilot once before reviewing applications.")

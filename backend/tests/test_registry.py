@@ -147,7 +147,9 @@ async def test_provider_contract_and_independent_identity_check(client, monkeypa
         "AsyncClient",
         lambda **opts: original(transport=httpx.MockTransport(send), **opts),
     )
-    res = (await client.post(ROUTE, headers=viewer, json=application)).json()
+    res = (
+        await client.post(ROUTE, headers=viewer, json={**application, "allow_doctrace": True})
+    ).json()
     assert res["status"] == "PENDING" and res["registry_result"] == "MATCH"
     assert (await client.post("doctor/code", headers=viewer)).status_code == 403
     await approve(res["id"])
@@ -172,7 +174,7 @@ async def test_doctrace_errors_keep_application_pending(client, monkeypatch, sta
     monkeypatch.setattr(
         registry.httpx, "AsyncClient", lambda **opts: original(transport=transport, **opts)
     )
-    response = await client.post(ROUTE, headers=viewer, json=application)
+    response = await client.post(ROUTE, headers=viewer, json={**application, "allow_doctrace": True})
     assert "private-test-value" not in response.text
     assert response.json()["registry_result"] == "UNAVAILABLE"
     assert response.json()["status"] == "PENDING"

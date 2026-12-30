@@ -4,7 +4,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import Field, field_validator
+from pydantic import Field, StrictBool, field_validator
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -19,6 +19,8 @@ router = APIRouter(tags=["Doctor credentials"])
 
 
 class Application(Payload):
+    replaces: UUID | None = None
+    allow_doctrace: StrictBool = False
     full_name: str = Field(min_length=2, max_length=120)
     council: str = Field(min_length=2, max_length=100)
     registration: str = Field(min_length=2, max_length=40, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9./-]+$")
@@ -75,7 +77,16 @@ def result(c):
             state = "EXPIRED"
         elif c.registry and not current_match(c):
             state = "ON_HOLD"
-    return dict(status=state, registry_result=outcome, provider=provider(), **identity(c))
+    return dict(
+        status=state,
+        registry_result=outcome,
+        provider=provider(),
+        registry=c.registry,
+        submitted_at=c.submitted_at,
+        registry_checked=c.registry_checked,
+        registry_until=c.registry_until,
+        **identity(c),
+    )
 
 
 async def expire(db):
@@ -99,15 +110,40 @@ async def status(phone: DoctorPhone, db: DB):
 @router.post("/doctor/credential")
 async def apply(body: Application, phone: DoctorPhone, db: DB):
     limiter.check("registration:" + phone, 5, seconds=300)
+    source = provider()
+    if body.allow_doctrace != (source == "DOCTRACE"):
+        raise HTTPException(409, "Refresh and confirm the current verification method")
     await lock_writes(db)
     await expire(db)
-    c = Credential(phone=phone, registry=provider(), **body.model_dump())
+    if body.replaces:
+        await close_pending(db, phone, body.replaces)
+    c = Credential(
+        phone=phone, registry=source, **body.model_dump(exclude={"replaces", "allow_doctrace"})
+    )
     db.add(c)
     try:
         await db.commit()
     except IntegrityError as exc:
         raise HTTPException(409, "An application is already pending or verified") from exc
     return result(await check_registration(db, c))
+
+
+async def close_pending(db, phone, key):
+    changed = await db.scalar(
+        update(Credential)
+        .filter_by(id=key, phone=phone, status="PENDING")
+        .values(status="WITHDRAWN", revoked_at=utcnow(), revoked_by="applicant")
+        .returning(Credential.id)
+    )
+    if not changed:
+        raise HTTPException(409, "Application is no longer pending")
+
+
+@router.delete("/doctor/credential/{key}")
+async def withdraw(key: UUID, phone: DoctorPhone, db: DB):
+    await close_pending(db, phone, key)
+    await db.commit()
+    return {"status": "WITHDRAWN"}
 
 
 async def decide(db, key: UUID, action, reviewer, source=None, until=None):

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     worker_enabled: bool = True
     doctor_registry_file: str = ""
     doctrace_api_key: SecretStr | None = None
+    doctrace_max_attempts: int = Field(default=100, ge=0, le=100)
     token_hours: int = Field(default=24 * 7, ge=1, le=24 * 30)
     cors_origins: str = (
         "http://localhost:8081,http://127.0.0.1:8081,http://localhost:8082,http://127.0.0.1:8082"
