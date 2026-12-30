@@ -154,10 +154,16 @@ async def doctor_access(api, elder, phone, token):
     path = "doctor/shares/" + key
     pdf = await api.get(path + "/report.pdf?days=30", headers=viewer)
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
+    await api.delete("doctor/consent/" + key + "/pdf", headers=elder)
+    assert not (await api.get(path, headers=viewer)).json()["allow_pdf"]
+    assert (await api.get(path + "/report.pdf", headers=viewer)).status_code == 404
     await api.delete("doctor/consent/" + key, headers=elder)
     assert (await api.get(path, headers=viewer)).status_code == 404
     assert (await api.get(path + "/report.pdf", headers=viewer)).status_code == 404
-    print("Passed doctor sign-in isolation, PDF consent, download and revocation.")
+    assert (await api.get("doctor/activity", headers=viewer)).status_code == 401
+    activity = (await api.get("doctor/activity", headers=elder)).json()["items"]
+    assert [item["event"] for item in activity[:4]] == ["REVOKED", "VIEW", "PDF_OFF", "PDF"]
+    print("Passed doctor sign-in isolation, PDF consent, access history and revocation.")
 
 
 async def check():

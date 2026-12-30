@@ -8,15 +8,15 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import AwareDatetime, Field, StrictBool, model_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.credentials import Credential, identity, verified
 from app.core.auth import Current, DoctorPhone, limiter
-from app.core.config import utcnow
+from app.core.config import IST, utcnow
 from app.core.db import DB, lock_writes
 from app.core.doctor_pdf import render_report
-from app.models.tables import DoctorShare, DoseLog, Medication, User, Vital
+from app.models.tables import DoctorActivity, DoctorShare, DoseLog, Medication, User, Vital
 from app.schemas.dto import Payload, Phone
 
 router = APIRouter(tags=["Vitals and doctor consent"])
@@ -206,18 +206,26 @@ async def approve(body: Consent, actor: Current, db: DB):
         raise HTTPException(404, "Registration changed")
     now = utcnow()
     # Renewing with narrower consent must also close any previous broader grant.
-    await db.execute(
+    replaced = await db.scalars(
         update(DoctorShare)
         .filter_by(elder_id=actor.id, phone=body.phone)
-        .where(DoctorShare.revoked_at.is_(None), DoctorShare.approved_at.is_not(None))
+        .where(
+            DoctorShare.revoked_at.is_(None),
+            DoctorShare.approved_at.is_not(None),
+            DoctorShare.expires_at > now,
+        )
         .values(revoked_at=now)
+        .returning(DoctorShare.id)
     )
+    for old_id in replaced:
+        db.add(DoctorActivity(share_id=old_id, event="REPLACED", created_at=now))
     invite.code = None
     invite.elder_id = actor.id
     invite.include_doses = body.include_doses
     invite.allow_pdf = body.allow_pdf
     invite.approved_at = now
     invite.expires_at = min(c.expires_at, now + timedelta(days=7))
+    db.add(DoctorActivity(share_id=invite.id, event="APPROVED_PDF" if body.allow_pdf else "APPROVED"))
     await db.commit()
     return {"id": invite.id, "expires_at": invite.expires_at}
 
@@ -225,13 +233,73 @@ async def approve(body: Consent, actor: Current, db: DB):
 @router.delete("/doctor/consent/{share_id}")
 async def revoke(share_id: UUID, actor: Current, db: DB):
     elder(actor)
-    await db.execute(
+    changed = await db.scalar(
         update(DoctorShare)
         .filter_by(id=share_id, elder_id=actor.id, revoked_at=None)
+        .where(DoctorShare.approved_at.is_not(None), DoctorShare.expires_at > utcnow())
         .values(revoked_at=utcnow())
+        .returning(DoctorShare.id)
     )
+    if changed:
+        db.add(DoctorActivity(share_id=share_id, event="REVOKED"))
     await db.commit()
     return {"revoked": True}
+
+
+@router.delete("/doctor/consent/{share_id}/pdf")
+async def stop_pdf(share_id: UUID, actor: Current, db: DB):
+    elder(actor)
+    changed = await db.scalar(
+        update(DoctorShare)
+        .filter_by(id=share_id, elder_id=actor.id, revoked_at=None, allow_pdf=True)
+        .where(DoctorShare.approved_at.is_not(None), DoctorShare.expires_at > utcnow())
+        .values(allow_pdf=False)
+        .returning(DoctorShare.id)
+    )
+    if changed:
+        db.add(DoctorActivity(share_id=share_id, event="PDF_OFF"))
+    await db.commit()
+    return {"allow_pdf": False}
+
+
+@router.get("/doctor/activity")
+async def activity(actor: Current, db: DB, before: UUID | None = None):
+    elder(actor)
+    a = DoctorActivity
+    query = (
+        select(
+            a,
+            Credential.full_name,
+            Credential.council,
+            Credential.registration,
+            DoctorShare.include_doses,
+        )
+        .join(DoctorShare, DoctorShare.id == a.share_id)
+        .join(Credential, Credential.id == DoctorShare.credential_id)
+        .where(DoctorShare.elder_id == actor.id, a.created_at >= utcnow() - WINDOW)
+    )
+    if before:
+        cursor = (await db.execute(query.where(a.id == before))).first()
+        if not cursor:
+            raise HTTPException(404, "Activity unavailable")
+        query = query.where(tuple_(a.created_at, a.id) < (cursor[0].created_at, before))
+    rows = (await db.execute(query.order_by(a.created_at.desc(), a.id.desc()).limit(21))).all()
+    return {
+        "items": [
+            dict(
+                id=item.id,
+                event=item.event,
+                at=item.created_at,
+                days=item.days,
+                full_name=name,
+                council=council,
+                registration=registration,
+                include_doses=doses,
+            )
+            for item, name, council, registration, doses in rows[:20]
+        ],
+        "more": len(rows) > 20,
+    }
 
 
 @router.get("/doctor/shares")
@@ -247,12 +315,40 @@ async def shared(phone: DoctorPhone, db: DB):
 
 @router.get("/doctor/shares/{share_id}")
 async def review(share_id: UUID, phone: DoctorPhone, db: DB):
-    grant = await db.scalar(
-        select(DoctorShare).filter_by(id=share_id, phone=phone).join(Credential).where(*active())
-    )
-    if not grant:
+    accessed = utcnow()
+    today = accessed.astimezone(IST).date()
+    seen = select(DoctorActivity.id).filter_by(share_id=share_id, view_day=today).exists()
+    row = (
+        await db.execute(
+            select(DoctorShare, seen)
+            .filter_by(id=share_id, phone=phone)
+            .join(Credential)
+            .where(*active())
+        )
+    ).first()
+    if not row:
         raise HTTPException(404, "Access unavailable")
-    return await report_data(db, grant)
+    grant, recorded = row
+    if not recorded:
+        # Serialize simultaneous first reads. Subsequent polls need no write lock.
+        await db.commit()
+        await lock_writes(db)
+        grant = await db.scalar(
+            select(DoctorShare)
+            .filter_by(id=share_id, phone=phone)
+            .join(Credential)
+            .where(*active())
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if not grant:
+            raise HTTPException(404, "Access unavailable")
+        if not await db.scalar(select(seen)):
+            db.add(DoctorActivity(share_id=share_id, event="VIEW", view_day=today, created_at=accessed))
+    result = await report_data(db, grant)
+    if not recorded:
+        await db.commit()
+    return result
 
 
 async def report_data(db, grant):
@@ -309,8 +405,11 @@ async def download(share_id: UUID, phone: DoctorPhone, db: DB, days: Literal["7"
     await db.commit()
     pdf = await run_in_threadpool(render_report, data, int(days), elder_name, doctor_name)
     # An elder or reviewer may have revoked access during rendering.
-    if not await db.scalar(permitted()):
+    await lock_writes(db)
+    if not await db.scalar(permitted().with_for_update()):
         raise HTTPException(404, "Access unavailable")
+    db.add(DoctorActivity(share_id=share_id, event="PDF", days=int(days)))
+    await db.commit()
     return Response(
         pdf,
         media_type="application/pdf",

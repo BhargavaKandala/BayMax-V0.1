@@ -229,6 +229,9 @@ async function run() {
     await tap(d, 'makeCode');
     const code = await d.getByText(/^[0-9]{8}$/).innerText();
     await tap(e, 'doctorShare');
+    await tap(e, 'doctorHistory');
+    await text(e, t.noActivity).waitFor();
+    await tap(e, 'back');
     await tap(e, 'pair');
     await field(e, phone).last().fill(doctor);
     await field(e, t.pairCode).fill(code);
@@ -284,8 +287,24 @@ async function run() {
       assert.equal(await text(d, t[key]).count(), 0, key);
     await tap(d, 'GLUCOSE');
     await text(d, '102 mg/dL').waitFor();
+    await tap(e, 'stopPdf');
+    await text(e, t.viewOnly).waitFor();
+    await text(d, t.downloadPdf).waitFor({ state: 'hidden' });
+    await text(d, t.analytics).waitFor();
+    await tap(e, 'doctorHistory');
+    for (const key of ['pdfStopped', 'pdfIssued', 'firstAccess', 'shareStarted']) {
+      await text(e, t[key]).waitFor();
+      assert.equal(await e.getByText(t[key], { exact: true }).count(), 1);
+    }
+    assert.equal(await e.getByText('102 mg/dL').count(), 0);
+    assert.equal(await e.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (process.env.MS_SCREENSHOTS)
+      await e.screenshot({ path: 'tmp/s9-activity.png', animations: 'disabled' });
+    await tap(e, 'back');
     await tap(e, 'removeAccess');
     await text(e, t.noShares).waitFor();
+    await tap(e, 'doctorHistory');
+    await text(e, t.sharingEnded).waitFor();
     await text(d, t.noShares).waitFor();
     assert.equal(await text(d, t.analytics).count(), 0);
     assert.equal(await text(d, t.downloadPdf).count(), 0);
@@ -298,7 +317,7 @@ async function run() {
     await text(d, t.continue).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      'Vitals, simulated Bluetooth, registration review, explicit consent, read-only access, both revocations and logout passed',
+      'Vitals, Bluetooth simulation, registration, PDF download, activity history, PDF-only and full revocation passed',
     );
   } finally {
     await browser.close();

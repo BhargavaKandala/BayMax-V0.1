@@ -62,6 +62,8 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `POST /doctor/preview` | Match the elder’s submitted phone and code. Review the returned doctor identity and send its `id` as `credential_id` with consent. |
 | `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Optional `include_doses` and `allow_pdf` each default to false. |
 | `GET /doctor/shares/{share_id}/report.pdf?days=7` | Download the approved PDF for 7 (default) or 30 India calendar days. The API checks PDF permission and current access before rendering and again before release. |
+| `DELETE /doctor/consent/{share_id}/pdf` | Elder-only. Switch off future PDF downloads without changing the existing expiry, dashboard or dose scope. Re-enabling requires new consent. |
+| `GET /doctor/activity` | Elder-only history, newest first. If `more` is true, pass the last entry ID as `?before={id}` to read the next 20. |
 | `GET /doctor/shares`, `GET /doctor/shares/{share_id}` | List names and expiry times or read the approved report for the viewer’s phone. Each request requires active consent. |
 | `POST /profiles/setup`, `GET /profiles/me` | Create, update or read the signed-in user's profile. |
 | `POST /profiles/device`, `POST /profiles/rotate-invite` | Register or clear the FCM token, or rotate a six-digit elder invite code. |
@@ -98,6 +100,12 @@ Migration `0003` creates `vitals` and `doctor_shares`. SQLite creates them on st
 
 A grant lasts up to seven days and includes ongoing updates. Reapproval replaces that phone’s previous grant. Dose sharing reveals only medicine names and recorded times for taken doses within the same window. The API checks the exact credential, expiry, phone and elder authorization on every read. Migration `0004` retires phone-only grants and unused codes. A new review never restores old consent.
 
+### Doctor access history
+
+Migration `0007` adds the activity table with no synthetic backfill. Share approval, replacement, removal and PDF permission changes are recorded in the same transaction as the change. The first successful dashboard read per share per India calendar day is recorded once, including automatic refreshes. A PDF event records the requested window after a fresh permission check under lock. Clients may cancel the save. Access logs cannot prove human viewing or successful file storage.
+
+The last 30 days are visible only to the owning elder, including closed shares. The regular worker prunes older entries. Events reference the original share and contain no readings, medicines, file contents, names or phones. The API joins the corresponding doctor name, council, registration and shared scope when displaying history. Automatic expiry and denied requests are omitted. Run the [walkthrough](../docs/wiki/Sprint-9.md) with fictional accounts.
+
 ### PDF reports
 
 Upgrade backend dependencies before launching the service. Migration `0006` keeps all existing grants view-only. A new pairing with `allow_pdf: true` permits a dated copy. PDF generation runs in memory. The server sends a generic attachment name and `Cache-Control: no-store`. Only the elder and doctor names, shared observations, optional recorded doses and report timing appear. Downloads are limited to ten per doctor per minute. Saved PDFs remain after revocation.
@@ -106,7 +114,7 @@ Report labels are English. The Windows pilot uses Nirmala for Indian scripts. On
 
 ### Automated registry checks
 
-Apply migration `0006` before starting the API or worker on PostgreSQL. SQLite adds the registry and PDF permission fields at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+Apply migration `0007` before starting the API or worker on PostgreSQL. SQLite adds the registry fields, PDF permission and activity table at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
 
 | Server configuration | Behavior |
 | --- | --- |

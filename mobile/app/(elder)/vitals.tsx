@@ -17,6 +17,7 @@ import {
 } from '@/Vitals';
 import { Device, paired, readDevice } from '@/services/bluetooth';
 import type { Sample } from '@/services/bleReading';
+import { DoctorActivity } from '@/DoctorActivity';
 
 type Grant = {
   id: string;
@@ -76,6 +77,7 @@ export default function Vitals() {
     [b, setB] = useState(''),
     [doses, include] = useState(false);
   const [sharing, toggle] = useState(false);
+  const [history, showHistory] = useState(false);
   const [pdf, allowPdf] = useState(false);
   useFocusEffect(
     useCallback(() => {
@@ -100,6 +102,15 @@ export default function Vitals() {
     }, [version, t, demo]),
   );
   if (demo) return <Redirect href="/home" />;
+  if (history)
+    return (
+      <DoctorActivity
+        back={() => {
+          showHistory(false);
+          refresh((n) => n + 1);
+        }}
+      />
+    );
   function reset() {
     operation.current?.abort();
     identify(null);
@@ -203,6 +214,12 @@ export default function Vitals() {
         <>
           <Label>{t('consentHint')}</Label>
           <Button
+            title={t('doctorHistory')}
+            kind="outline"
+            onPress={() => showHistory(true)}
+            disabled={busy}
+          />
+          <Button
             title={t('pair')}
             onPress={() => {
               reset();
@@ -218,6 +235,17 @@ export default function Vitals() {
               <Label>
                 {t('expires')} · {stamp(s.expires_at)}
               </Label>
+              {s.allow_pdf && (
+                <>
+                  <Label size={16}>{t('pdfWarning')}</Label>
+                  <Button
+                    title={t('stopPdf')}
+                    kind="outline"
+                    disabled={busy}
+                    onPress={() => void submit('/doctor/consent/' + s.id + '/pdf', undefined, 'DELETE')}
+                  />
+                </>
+              )}
               <Button
                 title={t('removeAccess')}
                 kind="danger"

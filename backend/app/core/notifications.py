@@ -8,7 +8,16 @@ from app.core import firebase
 from app.core.config import IST, utcnow
 from app.core.db import DB, Session
 from app.core.schedule import make_slot, times_for
-from app.models.tables import Alert, AlertHistory, CareLink, DoseLog, Medication, PushJob, User
+from app.models.tables import (
+    Alert,
+    AlertHistory,
+    CareLink,
+    DoctorActivity,
+    DoseLog,
+    Medication,
+    PushJob,
+    User,
+)
 
 # SQLite development uses one process. PostgreSQL additionally locks each job.
 _in_flight: set[UUID] = set()
@@ -180,6 +189,7 @@ async def drain():
     async with Session() as db, db.begin():
         await db.execute(delete(PushJob).where(PushJob.expires_at <= utcnow()))
         await db.execute(delete(AlertHistory).where(AlertHistory.created_at < utcnow() - HISTORY_WINDOW))
+        await db.execute(delete(DoctorActivity).where(DoctorActivity.created_at < utcnow() - HISTORY_WINDOW))
         ids = (
             await db.scalars(
                 select(PushJob.id)

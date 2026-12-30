@@ -124,6 +124,18 @@ class DoctorShare(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
+class DoctorActivity(Base):
+    __tablename__ = "doctor_activity"
+    # The dashboard polls every five seconds. Record only first access per grant and India date.
+    __table_args__ = (sa.UniqueConstraint("share_id", "view_day"),)
+    id: Mapped[UUID] = uid()
+    share_id: Mapped[UUID] = mapped_column(sa.ForeignKey("doctor_shares.id", ondelete="CASCADE"))
+    event: Mapped[str] = mapped_column(sa.String(16))
+    view_day: Mapped[date | None]
+    days: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+
 class CareLink(Base):
     __tablename__ = "care_links"
     __table_args__ = (sa.UniqueConstraint("elder_id", "caretaker_id"),)
