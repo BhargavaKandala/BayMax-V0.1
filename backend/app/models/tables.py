@@ -118,6 +118,7 @@ class DoctorShare(Base):
         sa.ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     include_doses: Mapped[bool] = mapped_column(server_default=sa.false())
+    allow_pdf: Mapped[bool] = mapped_column(server_default=sa.false())
     approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)

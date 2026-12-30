@@ -4,11 +4,17 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 7](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-7) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 8](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-8) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
+
+## Sprint 8 · Doctor PDF reports and DocTrace setup
+
+Elders can allow PDF downloads when pairing a verified doctor. Existing shares remain view-only. Doctors can save a 7- or 30-day report from the dashboard. Medicine names and times require separate permission. Revocation stops future downloads. Saved copies remain on the recipient's device.
+
+[View a fictional PDF preview](docs/screens/doctor-pdf.png) or [set up the private pilot](docs/wiki/Sprint-8.md). Run `.\setup-doctrace.ps1 -CheckOnly` for a public health check. Live verification needs a provider-issued key and independent identity review.
 
 ## Sprint 7 · Registry checks and doctor analytics
 
@@ -28,7 +34,7 @@ Sign in as an elder and open **Vitals**. Record blood pressure, glucose and puls
 
 **Doctor sharing** requires a current registration review, a matching phone number, a one-time code and the elder’s explicit approval. Read-only access lasts up to seven days and can be revoked earlier. Dose history requires a separate choice. Check the recipient before approving.
 
-Use fictional data and two online sessions for the [walkthrough](docs/wiki/Sprint-5.md). PostgreSQL requires [migration 0005](backend/README.md#postgresql-and-firebase). The local SQLite preview updates on startup.
+Use fictional data and two online sessions for the [walkthrough](docs/wiki/Sprint-5.md). PostgreSQL requires [migration 0006](backend/README.md#postgresql-and-firebase). The local SQLite preview updates on startup.
 
 ## Sprint 4 · Weekly reports
 
@@ -61,7 +67,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.85 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 7. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.85 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 8. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.

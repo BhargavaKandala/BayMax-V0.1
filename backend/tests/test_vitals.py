@@ -126,7 +126,13 @@ async def test_expiry_blocks_invites_and_reports(client):
         return await client.post(
             "doctor/consent",
             headers=elder,
-            json={"phone": phone, "code": code, "approve": True, "credential_id": key},
+            json={
+                "phone": phone,
+                "code": code,
+                "approve": True,
+                "credential_id": key,
+                "allow_pdf": True,
+            },
         )
 
     code = (await client.post("doctor/code", headers=viewer)).json()["code"]
@@ -135,6 +141,7 @@ async def test_expiry_blocks_invites_and_reports(client):
     code = (await client.post("doctor/code", headers=viewer)).json()["code"]
     path = "doctor/shares/" + (await grant()).json()["id"]
     await expire()
+    assert (await client.get(path + "/report.pdf", headers=viewer)).status_code == 404
     assert (await client.get(path, headers=viewer)).status_code == 404
 
 

@@ -8,3 +8,4 @@ pydantic-settings>=2.11,<3
 PyJWT>=2.10,<3
 tzdata>=2025.2
 httpx>=0.28,<1
+reportlab[shaping]>=4.5,<5

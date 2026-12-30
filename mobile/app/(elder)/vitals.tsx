@@ -23,6 +23,7 @@ type Grant = {
   phone: string;
   expires_at: string;
   include_doses: boolean;
+  allow_pdf: boolean;
   doctor: DoctorIdentity;
 };
 type Data = { readings: Reading[]; shares: Grant[] };
@@ -75,6 +76,7 @@ export default function Vitals() {
     [b, setB] = useState(''),
     [doses, include] = useState(false);
   const [sharing, toggle] = useState(false);
+  const [pdf, allowPdf] = useState(false);
   useFocusEffect(
     useCallback(() => {
       if (demo) return;
@@ -107,6 +109,7 @@ export default function Vitals() {
     setA('');
     setB('');
     include(false);
+    allowPdf(false);
     fail('');
   }
   async function connect(device?: Device) {
@@ -211,6 +214,7 @@ export default function Vitals() {
               <Registration doctor={s.doctor} />
               <Label bold>{s.phone}</Label>
               <Label>{t(s.include_doses ? 'withDoses' : 'vitalsOnly')}</Label>
+              <Label>{t(s.allow_pdf ? 'pdfAllowed' : 'viewOnly')}</Label>
               <Label>
                 {t('expires')} · {stamp(s.expires_at)}
               </Label>
@@ -346,6 +350,8 @@ export default function Vitals() {
                 onChangeText={(v) => setB(numberText(v))}
               />
               <Chip title={t('includeDoses')} selected={doses} onPress={() => include(!doses)} />
+              <Chip title={t('allowPdf')} selected={pdf} onPress={() => allowPdf(!pdf)} />
+              <Label size={15}>{t('pdfWarning')}</Label>
             </>
           )}
           {panel === 'approve' && (
@@ -353,6 +359,8 @@ export default function Vitals() {
               {doctor && <Registration doctor={doctor} />}
               <Label bold>+91{a}</Label>
               <Label>{t(doses ? 'withDoses' : 'vitalsOnly')}</Label>
+              <Label bold>{t(pdf ? 'pdfAllowed' : 'viewOnly')}</Label>
+              {pdf && <Label>{t('pdfWarning')}</Label>}
               <Label>{t('consentHint')}</Label>
             </>
           )}
@@ -381,6 +389,7 @@ export default function Vitals() {
                   approve: true,
                   credential_id: doctor?.id,
                   include_doses: doses,
+                  allow_pdf: pdf,
                 })
               }
             />

@@ -52,6 +52,7 @@ module.exports = (config) => {
       const src = path.join(raw, '../../java/in/medsociete/companion');
       fs.mkdirSync(src, { recursive: true });
       fs.copyFileSync(path.join(__dirname, 'VitalBluetooth.kt'), path.join(src, 'VitalBluetooth.kt'));
+      fs.copyFileSync(path.join(__dirname, 'ReportExport.kt'), path.join(src, 'ReportExport.kt'));
       if (usb) {
         const xml = path.join(raw, '../xml');
         fs.mkdirSync(xml, { recursive: true });

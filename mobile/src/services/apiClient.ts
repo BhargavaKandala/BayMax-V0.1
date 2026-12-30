@@ -52,11 +52,11 @@ let unauthorized: (() => void) | undefined;
 export function onExpired(handler: () => void) {
   unauthorized = handler;
 }
-export async function api<T>(
+export async function request(
   path: string,
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
-): Promise<T> {
+): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   const token = get('token');
@@ -75,10 +75,13 @@ export async function api<T>(
         unauthorized?.();
       throw new RequestError(res.status);
     }
-    return res.json();
+    return res;
   } finally {
     clearTimeout(timer);
   }
+}
+export async function api<T>(path: string, body?: unknown, method?: string): Promise<T> {
+  return (await request(path, body, method)).json();
 }
 export type PhoneProof = { firebase_id_token: string } | { otp: string };
 export async function sendOtp(phone: string, resend = false) {

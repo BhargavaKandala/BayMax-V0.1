@@ -121,7 +121,7 @@ export default function Doctor() {
       {error && <Notice text={t('error')} />}
       {active ? (
         report ? (
-          <DoctorDashboard key={active.id} report={report} />
+          <DoctorDashboard key={active.id} shareId={active.id} report={report} />
         ) : (
           <Label>{t('loading')}</Label>
         )

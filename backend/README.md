@@ -60,7 +60,8 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /doctor/credential`, `POST /doctor/credential` | Read the viewer’s application or submit `full_name`, `council` and `registration`. The API has no approval endpoint for credentials. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
 | `POST /doctor/preview` | Match the elder’s submitted phone and code. Review the returned doctor identity and send its `id` as `credential_id` with consent. |
-| `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Optional `include_doses` defaults to false. |
+| `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Optional `include_doses` and `allow_pdf` each default to false. |
+| `GET /doctor/shares/{share_id}/report.pdf?days=7` | Download the approved PDF for 7 (default) or 30 India calendar days. The API checks PDF permission and current access before rendering and again before release. |
 | `GET /doctor/shares`, `GET /doctor/shares/{share_id}` | List names and expiry times or read the approved report for the viewer’s phone. Each request requires active consent. |
 | `POST /profiles/setup`, `GET /profiles/me` | Create, update or read the signed-in user's profile. |
 | `POST /profiles/device`, `POST /profiles/rotate-invite` | Register or clear the FCM token, or rotate a six-digit elder invite code. |
@@ -97,9 +98,15 @@ Migration `0003` creates `vitals` and `doctor_shares`. SQLite creates them on st
 
 A grant lasts up to seven days and includes ongoing updates. Reapproval replaces that phone’s previous grant. Dose sharing reveals only medicine names and recorded times for taken doses within the same window. The API checks the exact credential, expiry, phone and elder authorization on every read. Migration `0004` retires phone-only grants and unused codes. A new review never restores old consent.
 
+### PDF reports
+
+Upgrade backend dependencies before launching the service. Migration `0006` keeps all existing grants view-only. A new pairing with `allow_pdf: true` permits a dated copy. PDF generation runs in memory. The server sends a generic attachment name and `Cache-Control: no-store`. Only the elder and doctor names, shared observations, optional recorded doses and report timing appear. Downloads are limited to ten per doctor per minute. Saved PDFs remain after revocation.
+
+Report labels are English. The Windows pilot uses Nirmala for Indian scripts. On other hosts set `REPORT_FONT` to the absolute path of an installed TrueType font with the needed glyphs. Unsupported scripts show a notice to check the original record.
+
 ### Automated registry checks
 
-Apply migration `0005` before starting the API or worker on PostgreSQL. SQLite adds the four registry fields at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+Apply migration `0006` before starting the API or worker on PostgreSQL. SQLite adds the registry and PDF permission fields at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
 
 | Server configuration | Behavior |
 | --- | --- |
@@ -132,6 +139,17 @@ $json = @{as_of = $now.ToString('o'); records = @($record)} | ConvertTo-Json -De
 ```
 
 In **Doctor access**, sign in with the fictional number above and the local code `123456`. Enter the same name, council and registration. The approval permits code creation only. The patient list stays empty until an elder approves sharing. The [dashboard walkthrough](../docs/wiki/Sprint-7.md) explains the two scopes.
+
+**Windows pilot** — Follow [Sprint 8 setup](../docs/wiki/Sprint-8.md). From the repository root, the following commands use the same pilot database and encrypted key as the service. Keep the reviewer terminal private. Check the identity and phone independently before running the approval command. Substitute your reviewer ID, source and actual review deadline. Rechecking a registration consumes another lookup.
+
+```powershell
+.\start-firebase.ps1 -Review @('pending')
+$id = Read-Host 'Application UUID'
+$reviewer = Read-Host 'Reviewer identifier'
+$source = Read-Host 'Source reference without identity documents'
+$until = Read-Host 'Review deadline in ISO 8601 with UTC offset'
+.\start-firebase.ps1 -Review @('approve',$id,'--reviewer',$reviewer,'--source',$source,'--until',$until,'--identity-checked')
+```
 
 **Rechecks** — The worker checks up to ten due applications per cycle, independently of reminders. The export interval is five minutes and the DocTrace interval is twelve hours. Pending applications are retried for seven days. To recheck one application, run `.\.venv\Scripts\python.exe review_doctor.py recheck <UUID>` from `backend` using the same database and source. For the preview, set `DOCTOR_REGISTRY_FILE` in the operator terminal to the same temporary file and use `DATABASE_URL=sqlite+aiosqlite:///./preview.db`.
 

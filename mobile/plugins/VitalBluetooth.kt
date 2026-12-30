@@ -12,7 +12,7 @@ import com.facebook.react.uimanager.ViewManager
 import java.util.UUID
 
 class VitalPackage : ReactPackage {
-    override fun createNativeModules(context: ReactApplicationContext) = listOf<NativeModule>(VitalBluetooth(context))
+    override fun createNativeModules(context: ReactApplicationContext) = listOf<NativeModule>(VitalBluetooth(context), ReportExport(context))
     override fun createViewManagers(context: ReactApplicationContext) = emptyList<ViewManager<*, *>>()
 }
 

@@ -232,7 +232,9 @@ async function run() {
     await tap(e, 'pair');
     await field(e, phone).last().fill(doctor);
     await field(e, t.pairCode).fill(code);
+    await tap(e, 'allowPdf');
     await tap(e, 'continue');
+    await text(e, t.pdfAllowed).waitFor();
     await text(e, t.vitalsOnly).waitFor();
     await text(e, 'Sample Doctor').waitFor();
     await text(e, t.verifiedDoctor).waitFor();
@@ -264,6 +266,17 @@ async function run() {
     }
     await text(d, t.daysWindow.replace('{n}', '30')).click();
     await text(d, '6/30').waitFor();
+    const pending = d.waitForEvent('download');
+    await tap(d, 'downloadPdf');
+    const report = await pending;
+    assert.equal(report.suggestedFilename(), 'BayMax-report-30d.pdf');
+    assert.equal(
+      require('node:fs')
+        .readFileSync(await report.path())
+        .subarray(0, 5)
+        .toString(),
+      '%PDF-',
+    );
     assert.equal(await d.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await d.getByText(/Recorded doses/).count(), 0);
     await text(d, '121/78 mmHg').waitFor();
@@ -275,6 +288,7 @@ async function run() {
     await text(e, t.noShares).waitFor();
     await text(d, t.noShares).waitFor();
     assert.equal(await text(d, t.analytics).count(), 0);
+    assert.equal(await text(d, t.downloadPdf).count(), 0);
     assert.equal(await text(d, '102 mg/dL').count(), 0);
     review(info.id, 'revoke');
     await tap(d, 'refresh');

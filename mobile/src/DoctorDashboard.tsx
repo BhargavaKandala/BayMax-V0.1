@@ -7,6 +7,7 @@ import { Button, Card, Chip, Label, Row } from './ui';
 import { C } from './theme/tokens';
 import { Kind, kinds, Readings, stamp, units } from './Vitals';
 import { Report, shortDate, summarize } from './doctorStats';
+import { downloadReport } from './services/report';
 
 const icons = { BP: Activity, GLUCOSE: Droplet, PULSE: HeartPulse };
 function display(r: { value: number; diastolic: number | null }) {
@@ -99,11 +100,13 @@ function Trend({ stats }: { stats: ReturnType<typeof summarize> }) {
   );
 }
 
-export function DoctorDashboard({ report }: { report: Report }) {
+export function DoctorDashboard({ report, shareId }: { report: Report; shareId: string }) {
   const { t } = useApp();
   const [kind, pick] = useState<Kind>('BP');
   const [period, choose] = useState<7 | 30>(7);
   const [details, expand] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
   const stats = summarize(report, kind, period);
   const { average, rows, daily, doses, medicines } = stats;
   return (
@@ -235,6 +238,32 @@ export function DoctorDashboard({ report }: { report: Report }) {
               </Label>
             ))}
         </Card>
+      )}
+      {report.allow_pdf ? (
+        <Card>
+          <Label bold>
+            {t('daysWindow', { n: period })} · {t(doses ? 'withDoses' : 'vitalsOnly')}
+          </Label>
+          <Label size={15}>{t('pdfPrivacy')}</Label>
+          <Button
+            title={t('downloadPdf')}
+            loading={saving}
+            onPress={async () => {
+              setFailed(false);
+              setSaving(true);
+              try {
+                await downloadReport(shareId, period);
+              } catch {
+                setFailed(true);
+              } finally {
+                setSaving(false);
+              }
+            }}
+          />
+          {failed && <Label color={C.red}>{t('error')}</Label>}
+        </Card>
+      ) : (
+        <Label color={C.muted}>{t('viewOnly')}</Label>
       )}
       <Readings key={kind + period} items={rows} kind={kind} />
     </>

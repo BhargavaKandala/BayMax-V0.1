@@ -1,4 +1,10 @@
 {
+  "allowPdf": "Allow PDF downloads",
+  "pdfAllowed": "PDF downloads allowed",
+  "viewOnly": "View only",
+  "pdfWarning": "Stopping access cannot erase saved PDFs.",
+  "downloadPdf": "Download PDF",
+  "pdfPrivacy": "Includes all shared vitals. Save only to a private location.",
   "analytics": "Vital trends",
   "daysWindow": "{n} days",
   "mean": "Average",

@@ -1,5 +1,6 @@
 """Run a local, USB-only API with real Firebase verification. No sample OTPs."""
 
+import asyncio
 import os
 import secrets
 import sys
@@ -27,6 +28,19 @@ def main():
         CORS_ORIGINS="",
     )
     os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
+    from app.core.config import settings
+
+    os.environ.pop("DOCTRACE_API_KEY", None)  # Keep it out of Firebase CLI subprocesses.
+    if settings.doctrace_api_key:
+        print("DocTrace configured. Authentication will be checked on the first application.")
+    if sys.argv[1:2] == ["--review"]:
+        if not Path("firebase-pilot.db").is_file():
+            raise SystemExit("Start the pilot once before reviewing applications.")
+        import review_doctor
+
+        del sys.argv[1]
+        asyncio.run(review_doctor.main())
+        return
     if sys.argv[1:] == ["--firebase-cli"]:
         from app.core import firebase, pilot_cli
 

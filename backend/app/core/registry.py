@@ -1,6 +1,7 @@
 """Server-only checks. A public register entry cannot establish phone ownership."""
 
 import asyncio
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -78,6 +79,11 @@ async def from_doctrace(c):
         )
     if response.status_code == 404:
         return "REVIEW", None
+    if response.status_code in (401, 403, 429):
+        logging.getLogger(__name__).warning(
+            "DocTrace HTTP %d. Check pilot key, permissions and quota.", response.status_code
+        )
+        return "UNAVAILABLE", None
     response.raise_for_status()
     data = response.json()
     if data.get("ok") is not True:

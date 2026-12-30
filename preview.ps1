@@ -5,6 +5,8 @@ Set-Location -LiteralPath $PSScriptRoot
 if (-not (Test-Path 'backend/.venv/Scripts/python.exe')) {
     python -m venv backend/.venv
     if ($LASTEXITCODE) { throw "Unable to create the Python environment" }
+}
+if (-not (Test-Path 'backend/.venv/Lib/site-packages/reportlab')) {
     & backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
     if ($LASTEXITCODE) { throw "Unable to install backend dependencies" }
 }

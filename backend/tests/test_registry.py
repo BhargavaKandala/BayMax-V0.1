@@ -63,13 +63,15 @@ async def test_automatic_verified_phone_still_requires_consent_and_current_regis
         await client.post(
             "doctor/consent",
             headers=elder,
-            json=dict(approve=True, phone=PHONE, code=code, credential_id=result["id"]),
+            json=dict(approve=True, phone=PHONE, code=code, credential_id=result["id"], allow_pdf=True),
         )
     ).json()
     path = "doctor/shares/" + grant["id"]
     assert (await client.get(path, headers=viewer)).is_success
+    assert (await client.get(path + "/report.pdf", headers=viewer)).is_success
     export(age=25)
     await due()
+    assert (await client.get(path + "/report.pdf", headers=viewer)).status_code == 404
     assert (await client.get(path, headers=viewer)).status_code == 404
     assert (await client.get(ROUTE, headers=viewer)).json()["status"] == "ON_HOLD"
     assert (await client.post("doctor/code", headers=viewer)).status_code == 403
@@ -159,3 +161,19 @@ async def test_provider_contract_and_independent_identity_check(client, monkeypa
     await due()
     assert (await client.get(ROUTE, headers=viewer)).json()["status"] == "REVOKED"
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("status", [401, 403, 429, 503])
+async def test_doctrace_errors_keep_application_pending(client, monkeypatch, status):
+    viewer = await doctor(client, PHONE)
+    monkeypatch.setattr(settings, "doctrace_api_key", SecretStr("private-test-value"))
+    original = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda req: httpx.Response(status, text="private-test-value"))
+    monkeypatch.setattr(
+        registry.httpx, "AsyncClient", lambda **opts: original(transport=transport, **opts)
+    )
+    response = await client.post(ROUTE, headers=viewer, json=application)
+    assert "private-test-value" not in response.text
+    assert response.json()["registry_result"] == "UNAVAILABLE"
+    assert response.json()["status"] == "PENDING"
+    assert (await client.post("doctor/code", headers=viewer)).status_code == 403

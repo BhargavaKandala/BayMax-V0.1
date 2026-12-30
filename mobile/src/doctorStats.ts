@@ -1,6 +1,7 @@
 import type { Kind, Reading } from './Vitals';
 
 export type Report = {
+  allow_pdf?: boolean;
   as_of: string;
   expires_at: string;
   readings: Reading[];

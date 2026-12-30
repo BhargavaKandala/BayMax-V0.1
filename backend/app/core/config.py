@@ -15,7 +15,7 @@ def utcnow() -> datetime:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
     database_url: str = "sqlite+aiosqlite:///./medsociete.db"
     jwt_secret: SecretStr | None = Field(default=None, min_length=32)
     dev_otp: str | None = Field(default=None, pattern="^[0-9]{6}$")

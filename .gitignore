@@ -35,3 +35,5 @@ google-services.json
 *firebase-adminsdk*.json
 application_default_credentials.json
 *.tsbuildinfo
+output/pdf/
+*.dpapi

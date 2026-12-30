@@ -142,9 +142,22 @@ async def doctor_access(api, elder, phone, token):
     path = "doctor/shares/" + key
     report = (await api.get(path, headers=viewer)).json()
     assert report["readings"][0]["value"] == 72 and report["doses"] is None
+    assert (await api.get(path + "/report.pdf", headers=viewer)).status_code == 404
+    code = (await api.post("doctor/code", headers=viewer)).json()["code"]
+    replacement = await api.post(
+        "doctor/consent",
+        headers=elder,
+        json={"phone": phone, "code": code, "approve": True, "credential_id": cid, "allow_pdf": True},
+    )
+    key = replacement.json()["id"]
+    assert (await api.get(path, headers=viewer)).status_code == 404
+    path = "doctor/shares/" + key
+    pdf = await api.get(path + "/report.pdf?days=30", headers=viewer)
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
     await api.delete("doctor/consent/" + key, headers=elder)
     assert (await api.get(path, headers=viewer)).status_code == 404
-    print("Passed doctor sign-in isolation, vitals-only consent and revocation.")
+    assert (await api.get(path + "/report.pdf", headers=viewer)).status_code == 404
+    print("Passed doctor sign-in isolation, PDF consent, download and revocation.")
 
 
 async def check():

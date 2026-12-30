@@ -5,7 +5,8 @@ from datetime import timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import AwareDatetime, Field, StrictBool, model_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
@@ -14,6 +15,7 @@ from app.api.v1.credentials import Credential, identity, verified
 from app.core.auth import Current, DoctorPhone, limiter
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
+from app.core.doctor_pdf import render_report
 from app.models.tables import DoctorShare, DoseLog, Medication, User, Vital
 from app.schemas.dto import Payload, Phone
 
@@ -50,6 +52,7 @@ class Consent(Pair):
     credential_id: UUID
     approve: StrictBool
     include_doses: StrictBool = False
+    allow_pdf: StrictBool = False
 
 
 def elder(actor):
@@ -104,6 +107,7 @@ async def mine(actor: Current, db: DB):
                 id=s.id,
                 phone=s.phone,
                 include_doses=s.include_doses,
+                allow_pdf=s.allow_pdf,
                 expires_at=s.expires_at,
                 doctor=identity(c),
             )
@@ -211,6 +215,7 @@ async def approve(body: Consent, actor: Current, db: DB):
     invite.code = None
     invite.elder_id = actor.id
     invite.include_doses = body.include_doses
+    invite.allow_pdf = body.allow_pdf
     invite.approved_at = now
     invite.expires_at = min(c.expires_at, now + timedelta(days=7))
     await db.commit()
@@ -247,7 +252,12 @@ async def review(share_id: UUID, phone: DoctorPhone, db: DB):
     )
     if not grant:
         raise HTTPException(404, "Access unavailable")
+    return await report_data(db, grant)
+
+
+async def report_data(db, grant):
     result = {
+        "allow_pdf": grant.allow_pdf,
         "as_of": utcnow(),
         "readings": await readings(db, grant.elder_id),
         "doses": None,
@@ -268,3 +278,44 @@ async def review(share_id: UUID, phone: DoctorPhone, db: DB):
         )
         result["doses"] = [dict(row._mapping) for row in rows]
     return result
+
+
+@router.get(
+    "/doctor/shares/{share_id}/report.pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def download(share_id: UUID, phone: DoctorPhone, db: DB, days: Literal["7", "30"] = "7"):
+    limiter.check("doctor-pdf:" + phone, 10)
+
+    def permitted():
+        return (
+            select(DoctorShare, User.full_name, Credential.full_name)
+            .join(User, User.id == DoctorShare.elder_id)
+            .join(Credential, Credential.id == DoctorShare.credential_id)
+            .where(
+                DoctorShare.id == share_id,
+                DoctorShare.phone == phone,
+                DoctorShare.allow_pdf.is_(True),
+                *active(),
+            )
+        )
+
+    row = (await db.execute(permitted())).first()
+    if not row:
+        raise HTTPException(404, "Access unavailable")
+    grant, elder_name, doctor_name = row
+    data = await report_data(db, grant)
+    await db.commit()
+    pdf = await run_in_threadpool(render_report, data, int(days), elder_name, doctor_name)
+    # An elder or reviewer may have revoked access during rendering.
+    if not await db.scalar(permitted()):
+        raise HTTPException(404, "Access unavailable")
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="BayMax-report-{days}d.pdf"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
