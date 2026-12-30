@@ -3,6 +3,7 @@ import re
 
 # Isolate tests from any real database or push credentials.
 os.environ.update(
+    DOCTRACE_API_KEY="", DOCTOR_REGISTRY_FILE="",
     DATABASE_URL="sqlite+aiosqlite:///:memory:",
     DEV_OTP="123456",
     WORKER_ENABLED="false",

@@ -89,6 +89,10 @@ class DoctorCredential(Base):
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     revoked_by: Mapped[str | None] = mapped_column(sa.String(80))
+    registry: Mapped[str | None] = mapped_column(sa.String(16))
+    registry_result: Mapped[str | None] = mapped_column(sa.String(16))
+    registry_checked: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    registry_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 for index, keys, condition in (

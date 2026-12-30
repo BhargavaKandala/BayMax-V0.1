@@ -4,18 +4,17 @@ import { Redirect, useFocusEffect } from 'expo-router';
 import { useApp } from '@/state';
 import { Button, Card, Field, Label, Notice, Page } from '@/ui';
 import { api, get } from '@/services/apiClient';
-import { DoctorIdentity, Registration, Kind, Picker, Reading, Readings, stamp } from '@/Vitals';
+import { DoctorIdentity, Registration, stamp } from '@/Vitals';
+import { DoctorDashboard } from '@/DoctorDashboard';
+import type { Report } from '@/doctorStats';
+import { C } from '@/theme/tokens';
 
-type Review =
+type Review = { provider?: string; registry_result?: string } & (
   | (DoctorIdentity & { status: 'VERIFIED' })
-  | { status: 'NEW' | 'PENDING' | 'EXPIRED' | 'REVOKED' | 'REJECTED' };
+  | { status: 'NEW' | 'PENDING' | 'EXPIRED' | 'REVOKED' | 'REJECTED' | 'ON_HOLD' }
+);
 
 type Grant = { id: string; full_name: string; expires_at: string };
-type Report = {
-  readings: Reading[];
-  doses: { name: string; taken_at: string }[] | null;
-  expires_at: string;
-};
 type Invite = { code: string; expires_at: string };
 
 export default function Doctor() {
@@ -30,7 +29,6 @@ export default function Doctor() {
     [registration, setRegistration] = useState('');
   const [error, fail] = useState(false),
     [busy, wait] = useState(false);
-  const [kind, pick] = useState<Kind>('BP');
   const [version, refresh] = useState(0);
   const signedIn = mode === 'doctor' && !!get('token');
   useFocusEffect(
@@ -123,26 +121,7 @@ export default function Doctor() {
       {error && <Notice text={t('error')} />}
       {active ? (
         report ? (
-          <>
-            <Label>
-              {t('expires')} · {stamp(report.expires_at)}
-            </Label>
-            <Label bold>{t('historyWindow')}</Label>
-            <Picker kind={kind} pick={pick} />
-            <Readings key={kind} items={report.readings} kind={kind} />
-            {report.doses && (
-              <>
-                <Label bold>{t('doseRecords')}</Label>
-                {!report.doses.length && <Label>{t('noReadings')}</Label>}
-                {report.doses.map((dose, i) => (
-                  <Card key={i}>
-                    <Label bold>{dose.name}</Label>
-                    <Label>{stamp(dose.taken_at)}</Label>
-                  </Card>
-                ))}
-              </>
-            )}
-          </>
+          <DoctorDashboard key={active.id} report={report} />
         ) : (
           <Label>{t('loading')}</Label>
         )
@@ -155,7 +134,17 @@ export default function Doctor() {
               <Card>
                 <Registration doctor={review} />
               </Card>
-              <Label>{t('doctorHint')}</Label>
+              {!!grants.length && (
+                <Card tint={C.mint}>
+                  <Label heavy size={20}>
+                    {t('patients')} · {grants.length}
+                  </Label>
+                  <Label>
+                    {t('expiring')} ·{' '}
+                    {grants.filter((g) => Date.parse(g.expires_at) <= Date.now() + 86400000).length}
+                  </Label>
+                </Card>
+              )}
               {invite && (
                 <Card>
                   <Label center heavy size={32}>
@@ -166,7 +155,6 @@ export default function Doctor() {
                   </Label>
                 </Card>
               )}
-              <Button title={t('makeCode')} onPress={code} loading={busy} />
               {!grants.length && !error && <Label>{t('noShares')}</Label>}
               {grants.map((g) => (
                 <Card key={g.id}>
@@ -177,22 +165,41 @@ export default function Doctor() {
                     title={g.full_name}
                     onPress={() => {
                       issue(null);
-                      pick('BP');
                       select(g);
                     }}
                   />
                 </Card>
               ))}
+              <Label>{t('doctorHint')}</Label>
+              <Button title={t('makeCode')} onPress={code} loading={busy} />
             </>
-          ) : review.status === 'PENDING' ? (
+          ) : review.status === 'PENDING' || review.status === 'ON_HOLD' ? (
             <Card>
-              <Label bold>{t('reviewPending')}</Label>
-              <Label>{t('reviewHint')}</Label>
+              <Label bold>{t(review.status === 'ON_HOLD' ? 'registryHold' : 'reviewPending')}</Label>
+              <Label>
+                {t(
+                  review.registry_result === 'MATCH'
+                    ? 'identityPending'
+                    : review.registry_result === 'UNAVAILABLE'
+                      ? 'registryUnavailable'
+                      : review.registry_result === 'REVIEW'
+                        ? 'registryReview'
+                        : 'reviewHint',
+                )}
+              </Label>
             </Card>
           ) : (
             <>
               {review.status !== 'NEW' && <Notice text={t('reviewEnded')} />}
-              <Label>{t('reviewHint')}</Label>
+              <Label>
+                {t(
+                  review.provider === 'DOCTRACE'
+                    ? 'registryNotice'
+                    : review.provider === 'EXPORT'
+                      ? 'exportNotice'
+                      : 'reviewHint',
+                )}
+              </Label>
               <Field label={t('name')} value={name} onChangeText={setName} maxLength={120} />
               <Field label={t('council')} value={council} onChangeText={setCouncil} maxLength={100} />
               <Field

@@ -4,7 +4,7 @@ param([switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $repo = 'https://github.com/BhargavaKandala/BayMax-V0.1'
 $source = Join-Path $PSScriptRoot 'docs\wiki'
-$pages = @('Home.md','Sprint-2.md','Sprint-3.md','Sprint-4.md','Sprint-5.md','Sprint-6.md','GitHub-learning-plan.md')
+$pages = @('Home.md','Sprint-2.md','Sprint-3.md','Sprint-4.md','Sprint-5.md','Sprint-6.md','Sprint-7.md','GitHub-learning-plan.md')
 $folder = Join-Path $PSScriptRoot ('tmp\wiki-' + [guid]::NewGuid().ToString('N'))
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 New-Item -ItemType Directory -Path $folder -Force | Out-Null

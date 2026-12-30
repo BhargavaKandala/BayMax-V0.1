@@ -1,16 +1,17 @@
-"""A doctor may apply and see their own review. Only the operator CLI can decide."""
+"""Doctor applications, registry status and operator decisions."""
 
 from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import Field, field_validator
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.auth import DoctorPhone, limiter
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
+from app.core.registry import check_registration, provider
 from app.models.tables import DoctorCredential as Credential
 from app.schemas.dto import Payload
 
@@ -36,12 +37,45 @@ def identity(c):
         full_name=c.full_name,
         council=c.council,
         registration=c.registration,
+        registry_paused=bool(c.registry and not current_match(c)),
         expires_at=c.expires_at,
     )
 
 
 def verified():
-    return (Credential.status == "VERIFIED", Credential.expires_at > utcnow())
+    current = Credential.registry.is_(None)
+    if provider():
+        current = or_(
+            current,
+            and_(
+                Credential.registry == provider(),
+                Credential.registry_result.in_(("BOUND", "MATCH")),
+                Credential.registry_until > utcnow(),
+            ),
+        )
+    return (Credential.status == "VERIFIED", Credential.expires_at > utcnow(), current)
+
+
+def current_match(c):
+    return (
+        c.registry == provider()
+        and c.registry_result in ("BOUND", "MATCH")
+        and c.registry_until
+        and c.registry_until > utcnow()
+    )
+
+
+def result(c):
+    state = c.status
+    outcome = c.registry_result
+    if c.registry and not current_match(c) and outcome != "REVIEW":
+        outcome = "UNAVAILABLE"
+    if state == "VERIFIED":
+        if c.expires_at <= utcnow():
+            state = "EXPIRED"
+        elif c.registry and not current_match(c):
+            state = "ON_HOLD"
+    return dict(status=state, registry_result=outcome, provider=provider(), **identity(c))
 
 
 async def expire(db):
@@ -58,11 +92,8 @@ async def status(phone: DoctorPhone, db: DB):
         select(Credential).filter_by(phone=phone).order_by(Credential.submitted_at.desc()).limit(1)
     )
     if not c:
-        return {"status": "NEW"}
-    state = c.status
-    if state == "VERIFIED" and c.expires_at <= utcnow():
-        state = "EXPIRED"
-    return dict(status=state, **identity(c))
+        return {"status": "NEW", "provider": provider()}
+    return result(c)
 
 
 @router.post("/doctor/credential")
@@ -70,13 +101,13 @@ async def apply(body: Application, phone: DoctorPhone, db: DB):
     limiter.check("registration:" + phone, 5, seconds=300)
     await lock_writes(db)
     await expire(db)
-    c = Credential(phone=phone, **body.model_dump())
+    c = Credential(phone=phone, registry=provider(), **body.model_dump())
     db.add(c)
     try:
         await db.commit()
     except IntegrityError as exc:
         raise HTTPException(409, "An application is already pending or verified") from exc
-    return dict(status=c.status, **identity(c))
+    return result(await check_registration(db, c))
 
 
 async def decide(db, key: UUID, action, reviewer, source=None, until=None):
@@ -92,6 +123,8 @@ async def decide(db, key: UUID, action, reviewer, source=None, until=None):
         c.status, c.revoked_by, c.revoked_at = "REVOKED", reviewer, now
     else:
         if action == "approve":
+            if c.registry and not current_match(c):
+                raise ValueError("A current registry match is required")
             if (
                 not source
                 or not source.strip()

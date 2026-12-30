@@ -16,6 +16,7 @@ if os.environ.get("GCLOUD_PROJECT") != PROJECT:
 
 os.chdir(Path(__file__).resolve().parent)
 os.environ.update(
+    DOCTRACE_API_KEY="", DOCTOR_REGISTRY_FILE="",
     DATABASE_URL="sqlite+aiosqlite:///:memory:",
     FIREBASE_ENABLED="false",
     WORKER_ENABLED="false",

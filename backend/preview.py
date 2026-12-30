@@ -9,6 +9,7 @@ from starlette.staticfiles import StaticFiles
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 os.environ.update(
+    DOCTRACE_API_KEY="", DOCTOR_REGISTRY_FILE=os.getenv("BAYMAX_PREVIEW_REGISTRY", ""),
     DATABASE_URL="sqlite+aiosqlite:///./preview.db", DEV_OTP="123456",
     FIREBASE_ENABLED="false", CORS_ORIGINS="http://127.0.0.1:8082,http://localhost:8082"
 )

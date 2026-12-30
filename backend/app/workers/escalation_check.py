@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.core.config import IST, utcnow
 from app.core.db import Session, create_local_tables, engine, lock_writes
 from app.core.notifications import drain, enqueue, track
+from app.core.registry import recheck_due
 from app.core.schedule import make_slot, times_for
 from app.models.tables import Alert, CareLink, DoseLog, Medication, User
 
@@ -93,7 +94,22 @@ async def check(now: datetime | None = None) -> int:
     return created
 
 
+async def registry_loop():
+    while True:
+        try:
+            await recheck_due()
+        except Exception as error:
+            log.error("Registry refresh failed (%s). Retrying next minute.", type(error).__name__)
+        await asyncio.sleep(60)
+
+
 async def run():
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(registry_loop())
+        await reminders()
+
+
+async def reminders():
     loop = asyncio.get_running_loop()
     while True:
         start = loop.time()

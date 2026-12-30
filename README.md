@@ -4,17 +4,23 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 6](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-6) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 7](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-7) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
 
+## Sprint 7 · Registry checks and doctor analytics
+
+Open **Doctor access** and select a patient who has granted access. Compare 7 or 30 days of readings, daily averages, days logged and optional dose counts. [View the dashboard](docs/screens/doctor-analytics.png) or [follow the walkthrough](docs/wiki/Sprint-7.md).
+
+[Configure the registry](backend/README.md#automated-registry-checks) to check applications and refresh standing. A trusted export can automate approval when it includes an independently verified phone. The optional DocTrace lookup requires a server key and separate identity confirmation. Live lookups remain off in the preview. Existing manual reviews retain their deadlines.
+
 ## Sprint 6 · Bluetooth and doctor credentials
 
 Sign in as an elder, choose a measurement under **Vitals**, then tap **Bluetooth**. Review one reading before saving. Android uses paired devices. Compatible browsers show a device picker. The [walkthrough](docs/wiki/Sprint-6.md) lists supported Bluetooth Low Energy profiles, units and limitations.
 
-Doctors must complete [operator review](backend/README.md#review-doctor-applications) before pairing. The elder sees the reviewed name, council, registration number and expiry before granting access. Old phone-only grants and codes are retired on upgrade. Use fictional data only.
+Doctors need verified registration before pairing. [Manual review](backend/README.md#review-doctor-applications) remains available when no registry is configured. The elder sees the reviewed name, council, registration number and expiry before granting access. Old phone-only grants and codes are retired on upgrade. Use fictional data only.
 
 ## Sprint 5 · Vitals and doctor access
 
@@ -22,7 +28,7 @@ Sign in as an elder and open **Vitals**. Record blood pressure, glucose and puls
 
 **Doctor sharing** requires a current registration review, a matching phone number, a one-time code and the elder’s explicit approval. Read-only access lasts up to seven days and can be revoked earlier. Dose history requires a separate choice. Check the recipient before approving.
 
-Use fictional data and two online sessions for the [walkthrough](docs/wiki/Sprint-5.md). PostgreSQL requires [migration 0004](backend/README.md#postgresql-and-firebase). The local SQLite preview updates on startup.
+Use fictional data and two online sessions for the [walkthrough](docs/wiki/Sprint-5.md). PostgreSQL requires [migration 0005](backend/README.md#postgresql-and-firebase). The local SQLite preview updates on startup.
 
 ## Sprint 4 · Weekly reports
 
@@ -55,7 +61,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.84 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 6. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.85 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 7. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.
@@ -88,7 +94,7 @@ The browser saves the session per tab and the offline queue in local storage. Af
 
 The mobile code uses Expo Router, TypeScript, NativeWind, SQLite, Notifee and Expo Speech. Medication and dose changes go through the local repository first. Under Android, a SQLite transaction records the action before network sync. Sync uses client-generated IDs and a unique medication, day and time. Caregiver access requires a care link. An elder can rotate an invite code, restrict editing, or revoke access.
 
-Camera OCR, microphone input, automatic ambulance dispatch, continuous background Bluetooth monitoring, clinician analytics and pharmacy orders remain outside this release. The specific six-language and ten-condition selectors take precedence over the general five-control guideline. The three-snooze limit, ten-minute interval, four-step wizard and six-digit numeric invite format follow the detailed requirements.
+Camera OCR, microphone input, automatic ambulance dispatch, continuous background Bluetooth monitoring and pharmacy orders remain outside this release. The specific six-language and ten-condition selectors take precedence over the general five-control guideline. The three-snooze limit, ten-minute interval, four-step wizard and six-digit numeric invite format follow the detailed requirements.
 
 ## Project layout
 

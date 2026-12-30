@@ -23,7 +23,7 @@ BayMax uses the time of receipt for pulse and for pressure readings without a ti
 
 **Doctor** — Choose **Doctor access**, sign in and enter your registered name, medical council and registration number. Tap **Request review**. A pending application cannot generate pairing codes. A reviewer checks the registration and confirms the applicant’s identity and phone independently. Refresh to see the result.
 
-**Reviewer** — Use the [operator guide](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/README.md#review-doctor-applications) on the API host. Match the record against the [Indian Medical Register](https://nmc.org.in/information-desk/indian-medical-register) or the issuing council. This is a human review. BayMax does not query a registry automatically. Leave uncertain cases pending or reject them. Keep personal documents and registration evidence out of GitHub.
+**Reviewer** — Use the [operator guide](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/README.md#review-doctor-applications) on the API host. For manual reviews, match the record against the [Indian Medical Register](https://nmc.org.in/information-desk/indian-medical-register) or the issuing council. [Sprint 7](Sprint-7.md) adds automated checks and the doctor dashboard. Leave uncertain cases pending or reject them. Keep personal documents and registration evidence out of GitHub.
 
 <img src="https://raw.githubusercontent.com/BhargavaKandala/BayMax-V0.1/main/docs/screens/doctor-review.png" width="320" alt="Fictional reviewed registration with its expiry, pairing button and no shared records">
 

@@ -4,7 +4,11 @@ Use synthetic profiles for all development and device checks.
 
 ## Local build results
 
-All 39 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database through revision 0004, reversed the migrations and reapplied them. All 28 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+All 50 shared API tests passed on both SQLite and PostgreSQL 16.16. Two additional PostgreSQL tests passed for simultaneous care links, duplicate writes and overlapping worker runs. The PostgreSQL check upgraded a new database through revision 0005, reversed the migrations and reapplied them. All 30 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+
+Sprint 7 tests exercise a trusted fictional export, an intercepted DocTrace request, identity confirmation, duplicate and conflicting records, stale evidence, suspended access and adverse rechecks. Provider HTTP tests use a mock transport. No live registry account or data was used. The [operator guide](backend/README.md#automated-registry-checks) includes a local exercise.
+
+The [doctor dashboard](docs/wiki/Sprint-7.md) tests cover the India midnight boundary, missing days, multiple readings per day and optional medicine totals. Chrome checked both periods and access removal at 390 and 820 pixels wide. A separate loopback session with an in-memory database verified automatic approval with a fictional phone match, no reports before consent and medicine counts after explicit sharing.
 
 Sprint 6 verifies that registration review must precede code issuance and that expired or revoked credentials close reports and codes, even after a new application succeeds. The tests cover duplicate registrations, forged approvals, a mismatched credential, legacy grants and a review deadline shorter than seven days. A local SQLite upgrade was repeated to check that old codes and grants stayed disabled. The no-cost Firebase emulator verified pending and approved doctor access.
 
@@ -20,7 +24,7 @@ Chrome checked the history and callback screens at 360 × 740 in all six languag
 
 The [no-cost Firebase check](FIREBASE.md#local-verification-without-sms) signed in two fictional users through the Auth emulator and rejected incorrect codes, a mismatched number, a disabled account, a demo code and mixed proof. The two profiles linked and exchanged an SOS. The test intercepted the SDK send and verified a single message with an opaque event ID, recipient-only retrieval and separate display and human acknowledgements. Simulated Android interfaces covered automatic and manual sign-in, token refresh and stale tokens.
 
-The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,494,167 bytes. Its SHA-256 is `E8F12527FD04ADFC193D91E95A54904EE16183E8D9CF298C1908DAB893C062A8`. Both APK bundles include the native Bluetooth module, connect permission, registration review and consent preview. Neither requests Bluetooth scan or advertising privileges.
+The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,506,455 bytes. Its SHA-256 is `DCD05ED300F1310F27860E09552D2D553D525800CE3D3FA6A34EC90D9CEF69C7`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics and consent preview. Neither requests Bluetooth scan or advertising privileges.
 
 The [Firebase pilot](FIREBASE.md) has phone sign-in enabled for India. Google accepted the pilot's Auth lookup and FCM validation requests through HTTP v1 and the Admin SDK. The private API rejected a demo code and an invalid token. No real SMS or external notification was sent.
 
@@ -38,12 +42,12 @@ TypeScript, Python lint, the web export and Gradle's Android release build succe
 
 | Check | Verified result |
 | --- | --- |
-| File | `BayMax-Stage1-arm64.apk`, 37,835,470 bytes, below 40 MB |
+| File | `BayMax-Stage1-arm64.apk`, 37,848,690 bytes, below 40 MB |
 | Application | `in.medsociete.companion`, version 0.1.0, ARM64 only, target SDK 36 |
 | Signing | APK Signature Scheme v2 verified with one development signer |
 | Contents | Hermes bundle, local demo, test endpoint, chime audio, offline speech filter and volume handling |
 | Permissions | Notification, exact alarm and boot permissions present. Camera, microphone, overlay, external storage, direct calls and direct SMS permissions absent. |
-| SHA-256 | `FF5B266F7B4972473D7782CDEB96FE2B7887011A4AAD559F834F09971DA3FFFA` |
+| SHA-256 | `70DEC3B1CF2180420A9835E12304539881D3095A2763B21B22F359265E2E2783` |
 
 Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A new build may have a different hash. The package has a development signing key, a fixed test code and a local HTTP endpoint. It is for testing with fictional data only.
 

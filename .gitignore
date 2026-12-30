@@ -6,6 +6,7 @@ BayMax*.zip
 *.key
 *.pfx
 *credentials*.json
+*doctor-registry*.json
 .firebaserc
 *.apk
 *.aab

@@ -144,7 +144,15 @@ async function run() {
     await tap(e, 'save');
     await text(e, '121/78 mmHg').waitFor();
     await tap(e, 'importCSV');
-    const rows = ['BP,123,80', 'BP,118,74', 'BP,117,77', 'GLUCOSE,102,', 'PULSE,70,'];
+    const rows = [
+      'BP,123,80',
+      'BP,118,74',
+      'BP,117,77',
+      'GLUCOSE,102,',
+      'PULSE,70,',
+      'BP,126,82',
+      'BP,122,80',
+    ];
     await field(e, 'measured_at,kind,value,diastolic').fill(
       rows.map((r, i) => new Date(Date.now() - (i + 1) * 86400000).toISOString() + ',' + r).join('\n'),
     );
@@ -169,7 +177,7 @@ async function run() {
     const download = e.waitForEvent('download');
     await tap(e, 'exportCSV');
     const csv = require('node:fs').readFileSync(await (await download).path(), 'utf8');
-    assert.equal(csv.split('\n').length, 7);
+    assert.equal(csv.split('\n').length, rows.length + 2);
     assert.match(csv, /,GLUCOSE,102,/);
     assert.ok(!csv.includes(elder));
     await tap(e, 'PULSE');
@@ -234,6 +242,30 @@ async function run() {
     await text(e, t.removeAccess).waitFor();
     await tap(d, 'refresh');
     await text(d, 'Sample Elder').click();
+    await text(d, t.analytics).waitFor();
+    await text(d, '5/7').waitFor();
+    await text(d, '121/78.2 mmHg').waitFor();
+    if (process.env.MS_SCREENSHOTS) {
+      await d.setViewportSize({ width: 820, height: 900 });
+      await d.waitForFunction(() =>
+        [...document.querySelectorAll('svg')].some((s) => s.viewBox.baseVal.width > 500),
+      );
+      await d.screenshot({ path: 'tmp/s7-dashboard.png', animations: 'disabled' });
+      await d.setViewportSize({ width: 390, height: 844 });
+      await d.waitForFunction(() =>
+        [...document.querySelectorAll('svg')].some(
+          (s) =>
+            s.viewBox.baseVal.width > 260 &&
+            s.viewBox.baseVal.width < 330 &&
+            s.viewBox.baseVal.height === 150,
+        ),
+      );
+      await d.screenshot({ path: 'tmp/s7-mobile.png', animations: 'disabled' });
+    }
+    await text(d, t.daysWindow.replace('{n}', '30')).click();
+    await text(d, '6/30').waitFor();
+    assert.equal(await d.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await d.getByText(/Recorded doses/).count(), 0);
     await text(d, '121/78 mmHg').waitFor();
     for (const key of ['remove', 'doseRecords', 'myRange', 'outsideRange', 'exportCSV'])
       assert.equal(await text(d, t[key]).count(), 0, key);
@@ -242,6 +274,7 @@ async function run() {
     await tap(e, 'removeAccess');
     await text(e, t.noShares).waitFor();
     await text(d, t.noShares).waitFor();
+    assert.equal(await text(d, t.analytics).count(), 0);
     assert.equal(await text(d, '102 mg/dL').count(), 0);
     review(info.id, 'revoke');
     await tap(d, 'refresh');

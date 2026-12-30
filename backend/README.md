@@ -97,9 +97,52 @@ Migration `0003` creates `vitals` and `doctor_shares`. SQLite creates them on st
 
 A grant lasts up to seven days and includes ongoing updates. Reapproval replaces that phone’s previous grant. Dose sharing reveals only medicine names and recorded times for taken doses within the same window. The API checks the exact credential, expiry, phone and elder authorization on every read. Migration `0004` retires phone-only grants and unused codes. A new review never restores old consent.
 
+### Automated registry checks
+
+Apply migration `0005` before starting the API or worker on PostgreSQL. SQLite adds the four registry fields at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+
+| Server configuration | Behavior |
+| --- | --- |
+| Neither setting | Manual checks with the operator tool below. |
+| `DOCTOR_REGISTRY_FILE` | Absolute path to a trusted UTF-8 JSON export outside the repository. An exact record with a verified phone can qualify for automatic approval. |
+| `DOCTRACE_API_KEY` | Server-only key for [DocTrace verification](https://doctrace.scangeni.us/). Only the council and registration number are sent. The response must match the applicant’s name, council and registration, show active status and clean standing with no orders, and include fresh provenance. Independent identity and phone confirmation is still required. |
+
+DocTrace is an independent service. No live provider key is included. Confirm authorization, terms and lookup costs before enabling it. Keep the key out of mobile builds, logs and Git. The local OTP preview disables live lookup. The server stores only the provider, outcome and timing alongside the existing application and decision fields.
+
+For an export, use a restricted, read-only file supplied through a trusted channel. Replace it atomically. Its issuer must independently verify any `verified_phone` association. Omit that field when unknown. The API trusts the configured file and does not validate its issuer. Never accept an applicant-uploaded file here.
+
+**Fictional local example** — From the repository root, start a separate test preview with the following PowerShell commands after stopping a previous preview. Only the synthetic preview uses `BAYMAX_PREVIEW_REGISTRY`.
+
+```powershell
+$dir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
+$env:BAYMAX_PREVIEW_REGISTRY = Join-Path $dir.FullName 'doctor-registry.json'
+$now = (Get-Date).ToUniversalTime()
+$record = @{
+  full_name = 'Sample Doctor'
+  council = 'Demo Council'
+  registration = 'DEMO-771'
+  verified_phone = '+919000000077'
+  active = $true
+  clean = $true
+  valid_until = $now.AddDays(30).ToString('o')
+}
+$json = @{as_of = $now.ToString('o'); records = @($record)} | ConvertTo-Json -Depth 4
+[IO.File]::WriteAllText($env:BAYMAX_PREVIEW_REGISTRY, $json, [Text.UTF8Encoding]::new($false))
+.\preview.ps1
+```
+
+In **Doctor access**, sign in with the fictional number above and the local code `123456`. Enter the same name, council and registration. The approval permits code creation only. The patient list stays empty until an elder approves sharing. The [dashboard walkthrough](../docs/wiki/Sprint-7.md) explains the two scopes.
+
+**Rechecks** — The worker checks up to ten due applications per cycle, independently of reminders. The export interval is five minutes and the DocTrace interval is twelve hours. Pending applications are retried for seven days. To recheck one application, run `.\.venv\Scripts\python.exe review_doctor.py recheck <UUID>` from `backend` using the same database and source. For the preview, set `DOCTOR_REGISTRY_FILE` in the operator terminal to the same temporary file and use `DATABASE_URL=sqlite+aiosqlite:///./preview.db`.
+
+- `BOUND` means a unique active, clean record matched the signed-in phone as well as the name, council and registration. Automatic reviews last at most 30 days. Each read also requires a current match and valid consent.
+- `MATCH` requires independent identity and phone review. After that check, use the approval command below with `--identity-checked`, reviewer, source and deadline. The server checks registry freshness itself.
+- `UNAVAILABLE` pauses registry-based access. Export snapshots and provider evidence expire after 24 hours or earlier at the export record’s validity deadline. A fresh successful check can restore access within the remaining review and consent periods. The elder can still remove a paused grant.
+- `REVIEW` blocks a new approval and revokes an existing verified registration. Examples include conflicting details, duplicate records, a different verified phone or an adverse standing. Correct the record and recheck a pending application, or reject it. Revoked registrations require a new application and fresh consent.
+
 ### Review doctor applications
 
-The reviewer needs restricted access to the API host and its database. No doctor or caregiver account has permission to approve an application. Verification is manual. The application records a reviewer, decision time, register reference and deadline. It does not authenticate to a registry or monitor later changes.
+The reviewer needs restricted access to the API host and its database. No doctor or caregiver account can approve an application. For manual reviews the operator records a reviewer, decision time, register reference and deadline.
 
 1. Run from `backend` using the same database as the API. For the local preview only, set `$env:DATABASE_URL='sqlite+aiosqlite:///./preview.db'` in a separate terminal. The Firebase USB pilot uses `$env:DATABASE_URL="sqlite+aiosqlite:///$($env:LOCALAPPDATA.Replace('\','/'))/MedSociete/pilot/firebase-pilot.db"`. Keep preview and pilot databases separate.
 2. Run `.\.venv\Scripts\python.exe review_doctor.py pending`. Treat the output as private. Compare the name, official council name, registration number and current standing against the [Indian Medical Register](https://nmc.org.in/information-desk/indian-medical-register) or issuing council. If the record is incomplete, verify directly with the council. Independently confirm the applicant’s identity and control of the sign-in phone using a trusted channel. A public registration number alone is insufficient.

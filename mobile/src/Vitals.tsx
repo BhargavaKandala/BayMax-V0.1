@@ -9,6 +9,7 @@ import { set, stored } from './services/apiClient';
 export const kinds = ['BP', 'GLUCOSE', 'PULSE'] as const;
 export type Kind = (typeof kinds)[number];
 export type DoctorIdentity = {
+  registry_paused?: boolean;
   id: string;
   full_name: string;
   council: string;
@@ -20,7 +21,7 @@ export function Registration({ doctor }: { doctor: DoctorIdentity }) {
   return (
     <View style={{ gap: 5 }}>
       <Label bold color={C.teal}>
-        {t('verifiedDoctor')}
+        {t(doctor.registry_paused ? 'registryHold' : 'verifiedDoctor')}
       </Label>
       <Label bold>{doctor.full_name}</Label>
       <Label size={16}>
@@ -219,7 +220,7 @@ export function Readings({
           )}
         </Sheet>
       )}
-      {rows.length > 1 && <Graph items={rows} />}
+      {remove && rows.length > 1 && <Graph items={rows} />}
       {!rows.length && <Label>{t('noReadings')}</Label>}
       {rows.slice(0, limit).map((r) => {
         const outside =

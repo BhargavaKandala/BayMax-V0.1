@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     firebase_enabled: bool = False
     firebase_project_id: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
     worker_enabled: bool = True
+    doctor_registry_file: str = ""
+    doctrace_api_key: SecretStr | None = None
     token_hours: int = Field(default=24 * 7, ge=1, le=24 * 30)
     cors_origins: str = (
         "http://localhost:8081,http://127.0.0.1:8081,http://localhost:8082,http://127.0.0.1:8082"
@@ -29,6 +31,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def check_mode(self) -> Self:
+        if self.doctor_registry_file and self.doctrace_api_key:
+            raise ValueError("Configure one doctor registry source")
+        if self.dev_otp and self.doctrace_api_key:
+            raise ValueError("Live registry access is disabled for local OTP sessions")
         if self.firebase_enabled:
             if not self.firebase_project_id or self.firebase_project_id.startswith("demo-"):
                 raise ValueError("Supply the live FIREBASE_PROJECT_ID")

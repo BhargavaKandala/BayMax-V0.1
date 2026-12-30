@@ -28,6 +28,19 @@ async def create_local_tables():
         async with engine.begin() as conn:
             existing = await conn.run_sync(lambda sync: inspect(sync).get_table_names())
             await conn.run_sync(Base.metadata.create_all)
+            if "doctor_credentials" in existing:
+                cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("doctor_credentials"))
+                known = {c["name"] for c in cols}
+                for name, kind in (
+                    ("registry", "VARCHAR(16)"),
+                    ("registry_result", "VARCHAR(16)"),
+                    ("registry_checked", "DATETIME"),
+                    ("registry_until", "DATETIME"),
+                ):
+                    if name not in known:
+                        await conn.execute(
+                            text(f"ALTER TABLE doctor_credentials ADD COLUMN {name} {kind}")
+                        )
             if "doctor_shares" in existing:
                 cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("doctor_shares"))
                 if not any(c["name"] == "credential_id" for c in cols):

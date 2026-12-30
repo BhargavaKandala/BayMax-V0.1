@@ -87,7 +87,15 @@ async def mine(actor: Current, db: DB):
     shares = await db.execute(
         select(DoctorShare, Credential)
         .join(Credential)
-        .where(DoctorShare.elder_id == actor.id, *active())
+        .where(
+            DoctorShare.elder_id == actor.id,
+            DoctorShare.phone == Credential.phone,
+            DoctorShare.approved_at.is_not(None),
+            DoctorShare.revoked_at.is_(None),
+            DoctorShare.expires_at > utcnow(),
+            Credential.status == "VERIFIED",
+            Credential.expires_at > utcnow(),
+        )
     )
     return {
         "readings": await readings(db, actor.id),
@@ -240,6 +248,7 @@ async def review(share_id: UUID, phone: DoctorPhone, db: DB):
     if not grant:
         raise HTTPException(404, "Access unavailable")
     result = {
+        "as_of": utcnow(),
         "readings": await readings(db, grant.elder_id),
         "doses": None,
         "expires_at": grant.expires_at,

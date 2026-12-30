@@ -9,11 +9,14 @@ from sqlalchemy import select
 
 from app.api.v1.credentials import Credential, decide, verified
 from app.core.db import Session, engine
+from app.core.registry import check_registration
 
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["pending", "active", "approve", "reject", "revoke"])
+    parser.add_argument(
+        "action", choices=["pending", "active", "approve", "reject", "revoke", "recheck"]
+    )
     parser.add_argument("id", type=UUID, nargs="?")
     parser.add_argument("--reviewer")
     parser.add_argument("--source", help="Register or issuing council reference, no ID documents")
@@ -29,21 +32,42 @@ async def main():
         help="Matched active registration with the issuing authority",
     )
     args = parser.parse_args()
-    if args.action not in ("pending", "active") and not (args.id and args.reviewer):
+    if args.action == "recheck" and not args.id:
+        parser.error("Supply application ID")
+    if args.action not in ("pending", "active", "recheck") and not (args.id and args.reviewer):
         parser.error("Supply application ID and --reviewer")
     if args.action == "approve":
-        if not (args.identity_checked and args.register_checked and args.until and args.until.tzinfo):
-            parser.error(
-                "Check identity, phone and register first. Supply both confirmations and --until."
-            )
+        if not (args.identity_checked and args.until and args.until.tzinfo):
+            parser.error("Check identity and phone first. Supply --identity-checked and --until.")
         args.until = args.until.astimezone(UTC)
     try:
         async with Session() as db:
             if args.action in ("pending", "active"):
                 where = verified() if args.action == "active" else (Credential.status == "PENDING",)
                 for c in await db.scalars(select(Credential).where(*where)):
-                    print(c.id, c.full_name, c.phone, c.council, c.registration, sep=" | ")
+                    print(
+                        c.id,
+                        c.full_name,
+                        c.phone,
+                        c.council,
+                        c.registration,
+                        c.registry_result or "manual",
+                        c.registry_until,
+                        sep=" | ",
+                    )
                 return
+            if args.action in ("approve", "recheck"):
+                c = await db.get(Credential, args.id)
+                if not c:
+                    parser.error("Unknown application")
+                if args.action == "recheck":
+                    if not c.registry or c.status not in ("PENDING", "VERIFIED"):
+                        parser.error("Application is not eligible for a registry check")
+                    print((await check_registration(db, c)).registry_result)
+                    return
+                if not c.registry and not args.register_checked:
+                    parser.error("Manual applications require --register-checked")
+                await db.commit()
             await decide(db, args.id, args.action, args.reviewer, args.source, args.until)
             print("Decision recorded for", args.id)
     except ValueError as exc:

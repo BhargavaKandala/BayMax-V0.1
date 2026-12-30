@@ -4,6 +4,7 @@ BayMax helps an elder remember medicines and keep family informed. Start with fi
 
 | Where to start | What you will do |
 | --- | --- |
+| [Sprint 7](Sprint-7.md) | Check doctor registrations automatically and review consent-based vital trends. |
 | [Sprint 6](Sprint-6.md) | Read a Bluetooth meter, review doctor registration and check who can see vitals. |
 | [Sprint 5](Sprint-5.md) | Track vitals, approve read-only doctor access and revoke it. |
 | [Sprint 4](Sprint-4.md) | Compare weekly dose records, SOS requests and caregiver follow-up. |
