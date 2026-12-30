@@ -62,8 +62,9 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
 | `POST /doctor/preview` | Match the elder’s submitted phone and code. Review the returned doctor identity and send its `id` as `credential_id` with consent. |
-| `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Optional `include_doses` and `allow_pdf` each default to false. |
+| `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Choose `vital_kinds` and `access_days`. Optional `include_doses` and `allow_pdf` each default to false. |
 | `GET /doctor/shares/{share_id}/report.pdf?days=7` | Download the approved PDF for 7 (default) or 30 India calendar days. The API checks PDF permission and current access before rendering and again before release. |
+| `DELETE /doctor/consent/{share_id}/doses` | The elder can stop sharing recorded doses independently. Repeating the request creates no duplicate event. A new approval is required to restore this permission. |
 | `DELETE /doctor/consent/{share_id}/pdf` | Elder-only. Switch off future PDF downloads without changing the existing expiry, dashboard or dose scope. Re-enabling requires new consent. |
 | `GET /doctor/activity` | Elder-only history, newest first. If `more` is true, pass the last entry ID as `?before={id}` to read the next 20. |
 | `GET /doctor/shares`, `GET /doctor/shares/{share_id}` | List names and expiry times or read the approved report for the viewer’s phone. Each request requires active consent. |
@@ -100,13 +101,17 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 
 Migration `0003` creates `vitals` and `doctor_shares`. SQLite creates them on startup. The 30-day window limits queries. It does not purge older records. Each batch uses whole numbers and one row per elder, kind and timestamp. Omit `measured_at` for server time or supply a timestamp with its UTC offset. See the [units and CSV example](../docs/wiki/Sprint-5.md#import-or-export-csv).
 
-A grant lasts up to seven days and includes ongoing updates. Reapproval replaces that phone’s previous grant. Dose sharing reveals only medicine names and recorded times for taken doses within the same window. The API checks the exact credential, expiry, phone and elder authorization on every read. Migration `0004` retires phone-only grants and unused codes. A new review never restores old consent.
+For [new approvals](../docs/wiki/Sprint-12.md), send a nonempty `vital_kinds` array with distinct values from `BP`, `GLUCOSE` and `PULSE`. Send an integer `access_days` of 1, 3 or 7. The app starts with no measurements selected and one day. For existing clients, omitting these fields keeps the original defaults of all three measurements and seven days. The grant ends at the earlier of the selected deadline and the credential expiry. The dashboard and PDF queries filter by the stored selection, including for readings entered after approval.
+
+Migration `0010` preserves earlier grants. Upgrade the server and clients together. Before reverting the API, run the downgrade with the services stopped. It revokes restricted grants so older code cannot broaden access.
+
+A grant includes ongoing updates. Reapproval replaces that phone’s previous grant. Dose sharing reveals only medicine names and recorded times for taken doses within the same window. The API checks the exact credential, expiry, phone and elder authorization on every read. Migration `0004` retires phone-only grants and unused codes. A new review never restores old consent.
 
 ### Doctor access history
 
-Migration `0007` adds the activity table with no synthetic backfill. Share approval, replacement, removal and PDF permission changes are recorded in the same transaction as the change. The first successful dashboard read per share per India calendar day is recorded once, including automatic refreshes. A PDF event records the requested window after a fresh permission check under lock. Clients may cancel the save. Access logs cannot prove human viewing or successful file storage.
+Migration `0007` adds the activity table with no synthetic backfill. Share approval, replacement, removal and changes to dose or PDF permissions are recorded in the same transaction as the change. The first successful dashboard read per share per India calendar day is recorded once, including automatic refreshes. A PDF event records the requested window after a fresh permission check under lock. Clients may cancel the save. Access logs cannot prove human viewing or successful file storage.
 
-The last 30 days are visible only to the owning elder, including closed shares. The regular worker prunes older entries. Events reference the original share and contain no readings, medicines, file contents, names or phones. The API joins the corresponding doctor name, council, registration and shared scope when displaying history. Automatic expiry and denied requests are omitted. Run the [walkthrough](../docs/wiki/Sprint-9.md) with fictional accounts.
+The last 30 days are visible only to the owning elder, including closed shares. The regular worker prunes older entries. Events reference the original share and contain no readings, medicines, file contents, names or phones. The API joins the corresponding doctor name, council, registration and shared scope when displaying history. A `DOSES_OFF` event marks withdrawal. Older events retain the original dose permission. A PDF prepared with doses is withheld if that permission is withdrawn during rendering. Automatic expiry and denied requests are omitted. Run the [walkthrough](../docs/wiki/Sprint-9.md) with fictional accounts.
 
 ### PDF reports
 
@@ -116,7 +121,7 @@ Report labels are English. The Windows pilot uses Nirmala for Indian scripts. On
 
 ### Automated registry checks
 
-Apply migration `0009` before starting the API or worker on PostgreSQL. SQLite adds the correction and registry fields, PDF permission, activity and pilot usage tables at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+Apply migration `0010` before starting the API or worker on PostgreSQL. SQLite updates sharing permissions, corrections, registry fields, activity and pilot usage at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
 
 | Server configuration | Behavior |
 | --- | --- |

@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Eye, FileDown, FileX, RefreshCw, ShieldCheck, ShieldOff } from 'lucide-react-native';
+import { Eye, FileDown, FileX, Pill, RefreshCw, ShieldCheck, ShieldOff } from 'lucide-react-native';
 import { api } from './services/apiClient';
 import { useApp } from './state';
 import { C } from './theme/tokens';
 import { Button, Card, Label, Notice, Page } from './ui';
-import { stamp } from './Vitals';
+import { Kind, stamp } from './Vitals';
 
 const events = {
   APPROVED: ['shareStarted', ShieldCheck, C.teal, C.mint],
@@ -14,6 +14,7 @@ const events = {
   VIEW: ['firstAccess', Eye, C.navy, C.bg],
   PDF: ['pdfIssued', FileDown, C.teal, C.mint],
   PDF_OFF: ['pdfStopped', FileX, C.brown, C.pale],
+  DOSES_OFF: ['dosesStopped', Pill, C.brown, C.pale],
   REVOKED: ['sharingEnded', ShieldOff, C.red, C.rose],
   REPLACED: ['shareReplaced', RefreshCw, C.navy, C.bg],
 } as const;
@@ -26,6 +27,8 @@ type Entry = {
   registration: string;
   council: string;
   include_doses: boolean;
+  vital_kinds: Kind[];
+  expires_at: string;
 };
 type Result = { items: Entry[]; more: boolean };
 
@@ -55,11 +58,19 @@ function ActivityCard({ item }: { item: Entry }) {
         </Label>
       </View>
       {(approval || item.event === 'PDF' || item.event === 'VIEW') && (
-        <Label size={18}>
-          {item.days ? t('daysWindow', { n: item.days }) + ' · ' : ''}
-          {t(item.include_doses ? 'withDoses' : 'vitalsOnly')}
-          {approval && ' · ' + t(item.event === 'APPROVED_PDF' ? 'pdfAllowed' : 'viewOnly')}
-        </Label>
+        <>
+          {item.vital_kinds && <Label>{item.vital_kinds.map((k) => t(k)).join(' · ')}</Label>}
+          <Label size={18}>
+            {item.days ? t('daysWindow', { n: item.days }) + ' · ' : ''}
+            {t(item.include_doses ? 'withDoses' : 'vitalsOnly')}
+            {approval && ' · ' + t(item.event === 'APPROVED_PDF' ? 'pdfAllowed' : 'viewOnly')}
+          </Label>
+          {approval && item.expires_at && (
+            <Label size={16} color={C.muted}>
+              {t('expires')} · {stamp(item.expires_at)}
+            </Label>
+          )}
+        </>
       )}
     </Card>
   );

@@ -32,6 +32,12 @@ test('doctor periods include today in India, leave gaps and weight each reading 
   assert.equal(summarize(report, 'BP', 30).rows.length, 4);
   assert.equal(week.doses, null);
 });
+test('excluded vitals cannot enter dashboard cards, averages or trends', () => {
+  const scoped = summarize({ ...report, vital_kinds: ['PULSE'] }, 'BP', 30);
+  assert.deepEqual(scoped.items, []);
+  assert.equal(scoped.average, null);
+  assert.deepEqual(scoped.daily, []);
+});
 test('empty metrics stay empty and shared doses count records within the selected dates only', () => {
   const doses = report.readings.map((r) => ({ taken_at: r.measured_at, name: 'Sample' }));
   const summary = summarize({ ...report, doses }, 'PULSE', 7);

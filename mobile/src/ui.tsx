@@ -218,15 +218,18 @@ export function Chip({
   title,
   selected,
   onPress,
+  role = 'checkbox',
 }: {
   title: string;
   selected: boolean;
   onPress: () => void;
+  role?: 'checkbox' | 'radio';
 }) {
   const { family } = useApp();
   return (
     <Pressable
-      accessibilityRole="checkbox"
+      accessibilityRole={role}
+      aria-checked={selected}
       accessibilityState={{ checked: selected }}
       onPress={onPress}
       style={({ pressed }) => ({

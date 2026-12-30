@@ -274,12 +274,30 @@ async function run() {
     await tap(e, 'pair');
     await field(e, phone).last().fill(doctor);
     await field(e, t.pairCode).fill(code);
-    await tap(e, 'allowPdf');
     await tap(e, 'continue');
+    const next = e.getByRole('button', { name: t.reviewShare, exact: true });
+    await next.waitFor();
+    assert.ok(await next.isDisabled());
+    await tap(e, 'BP');
+    await tap(e, 'GLUCOSE');
+    const three = t.daysWindow.replace('{n}', '3');
+    await text(e, three).click();
+    await tap(e, 'includeDoses');
+    await tap(e, 'allowPdf');
+    if (process.env.MS_SCREENSHOTS)
+      await e.screenshot({ path: 'tmp/s12-scope.png', animations: 'disabled' });
+    await tap(e, 'reviewShare');
+    await text(e, t.accessFor.replace('{duration}', three)).waitFor();
+    await tap(e, 'edit');
+    await tap(e, 'reviewShare');
+    await text(e, t.BP + ' · ' + t.GLUCOSE).waitFor();
+    await text(e, t.accessFor.replace('{duration}', three)).waitFor();
     await text(e, t.pdfAllowed).waitFor();
-    await text(e, t.vitalsOnly).waitFor();
+    await text(e, t.withDoses).waitFor();
     await text(e, 'Sample Doctor').waitFor();
     await text(e, t.verifiedDoctor).waitFor();
+    if (process.env.MS_SCREENSHOTS)
+      await e.screenshot({ path: 'tmp/s12-approval.png', animations: 'disabled' });
     await tap(d, 'refresh');
     await text(d, t.noShares).waitFor();
     await tap(e, 'approveShare');
@@ -289,6 +307,11 @@ async function run() {
     await text(d, t.analytics).waitFor();
     await text(d, '5/7').waitFor();
     await text(d, '121/78.2 mmHg').waitFor();
+    assert.equal(await text(d, t.PULSE).count(), 0);
+    await d.getByText(/Recorded doses/).waitFor();
+    await tap(e, 'stopDoses');
+    await text(e, t.vitalsOnly).waitFor();
+    await d.getByText(/Recorded doses/).waitFor({ state: 'hidden' });
     if (process.env.MS_SCREENSHOTS) {
       await d.setViewportSize({ width: 820, height: 900 });
       await d.waitForFunction(() =>
@@ -331,7 +354,7 @@ async function run() {
     await text(d, t.downloadPdf).waitFor({ state: 'hidden' });
     await text(d, t.analytics).waitFor();
     await tap(e, 'doctorHistory');
-    for (const key of ['pdfStopped', 'pdfIssued', 'firstAccess', 'shareStarted']) {
+    for (const key of ['pdfStopped', 'pdfIssued', 'dosesStopped', 'firstAccess', 'shareStarted']) {
       await text(e, t[key]).waitFor();
       assert.equal(await e.getByText(t[key], { exact: true }).count(), 1);
     }
@@ -356,7 +379,7 @@ async function run() {
     await text(d, t.continue).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      'Vitals, reviewer correction request, replacement, application history, PDF download and revocation passed',
+      'Vitals, application review, scoped consent, dose withdrawal, PDF download and revocation passed',
     );
   } finally {
     await browser.close();

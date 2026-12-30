@@ -27,9 +27,9 @@ BayMax uses the time of receipt for pulse and for pressure readings without a ti
 
 <img src="https://raw.githubusercontent.com/BhargavaKandala/BayMax-V0.1/main/docs/screens/doctor-review.png" width="320" alt="Fictional reviewed registration with its expiry, pairing button and no shared records">
 
-**Elder** — Ask the reviewed doctor for a new pairing code and sign-in number. Open **Vitals → Doctor sharing → Add doctor**. Enter both, choose whether to include recorded doses and tap **Continue**. Check the name, council, registration, review deadline, phone and requested access. Cancel if anything differs. Only **Allow up to 7 days** grants read-only access. See [what gets shared](Sprint-5.md).
+**Elder** — Ask the reviewed doctor for a new pairing code and sign-in number. Open **Vitals → Doctor sharing → Add doctor**. Enter both and tap **Continue**. Choose [which vitals to share and for how long](Sprint-12.md). Select **Review sharing** and check the name, council, registration, review deadline, phone and requested access. Cancel if anything differs. Select **Approve sharing** to grant access.
 
-**Stopping access** — Choose **Remove access** at any time. The server checks the registration on every report request. Access ends at the earlier of the seven-day limit and the review deadline. A revoked registration also invalidates outstanding codes. A new review requires fresh elder approval. Old phone-only approvals from Sprint 5 no longer work. Copies already saved outside the app remain with their recipients.
+**Stopping access** — Choose **Remove access** at any time. The server checks the registration on every report request. Access ends when the selected sharing period or the review expires, whichever comes first. A revoked registration also invalidates outstanding codes. A new review requires fresh elder approval. Old phone-only approvals from Sprint 5 no longer work. Copies already saved outside the app remain with their recipients.
 
 ## Reproduce the checks
 

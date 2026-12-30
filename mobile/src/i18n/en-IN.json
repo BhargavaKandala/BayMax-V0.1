@@ -100,9 +100,9 @@
   "vitalsOnly": "Vitals only",
   "withDoses": "Vitals and recorded doses",
   "expires": "Access ends",
-  "approveShare": "Allow up to 7 days",
+  "approveShare": "Approve sharing",
   "noShares": "No active sharing.",
-  "consentHint": "Confirm your doctor’s details. For up to 7 days they can see your name and the past 30 days of selected records, including new entries. Stop access anytime. Copies remain.",
+  "consentHint": "Your doctor can see your name and the last 30 days of selected records, including new entries. You can stop sharing anytime. Saved copies remain.",
   "weeklyReport": "Weekly report",
   "weekCurrent": "This week",
   "weekLast": "Last week",
@@ -335,5 +335,12 @@
   "sosShared": "Location shared with linked contacts",
   "sosSend": "Send SOS without location",
   "sosSendPoint": "Send SOS with location",
-  "sosMap": "Open location in Google Maps"
+  "sosMap": "Open location in Google Maps",
+  "chooseVitals": "Choose one or more vitals",
+  "accessLength": "How long can the doctor see them?",
+  "oneDay": "24 hours",
+  "reviewShare": "Review sharing",
+  "accessFor": "Up to {duration}. Access ends sooner if the doctor’s verification expires.",
+  "stopDoses": "Stop sharing doses",
+  "dosesStopped": "Dose sharing stopped"
 }

@@ -159,16 +159,32 @@ async def doctor_access(api, elder, phone, token):
     async with Session() as db:
         await decide(db, UUID(cid), "approve", "demo", "test register", utcnow() + timedelta(days=10))
     code = (await api.post("doctor/code", headers=viewer)).json()["code"]
-    await api.post("vitals", headers=elder, json=[{"kind": "PULSE", "value": 72}])
+    await api.post(
+        "vitals",
+        headers=elder,
+        json=[{"kind": "PULSE", "value": 72}, {"kind": "BP", "value": 120, "diastolic": 80}],
+    )
     grant = await api.post(
         "doctor/consent",
         headers=elder,
-        json={"phone": phone, "code": code, "approve": True, "credential_id": cid},
+        json={
+            "phone": phone,
+            "code": code,
+            "approve": True,
+            "credential_id": cid,
+            "access_days": 1,
+            "vital_kinds": ["PULSE"],
+            "include_doses": True,
+        },
     )
     key = grant.json()["id"]
     path = "doctor/shares/" + key
     report = (await api.get(path, headers=viewer)).json()
-    assert report["readings"][0]["value"] == 72 and report["doses"] is None
+    assert report["vital_kinds"] == ["PULSE"]
+    assert [r["value"] for r in report["readings"]] == [72] and report["doses"] is not None
+    await api.delete("doctor/consent/" + key + "/doses", headers=elder)
+    assert (await api.get(path, headers=viewer)).json()["doses"] is None
+    print("Passed selected measurements and dose withdrawal with Firebase test accounts.")
     assert (await api.get(path + "/report.pdf", headers=viewer)).status_code == 404
     code = (await api.post("doctor/code", headers=viewer)).json()["code"]
     replacement = await api.post(

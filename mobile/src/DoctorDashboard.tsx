@@ -102,7 +102,8 @@ function Trend({ stats }: { stats: ReturnType<typeof summarize> }) {
 
 export function DoctorDashboard({ report, shareId }: { report: Report; shareId: string }) {
   const { t } = useApp();
-  const [kind, pick] = useState<Kind>('BP');
+  const available = report.vital_kinds ?? kinds;
+  const [kind, pick] = useState<Kind>(available[0]);
   const [period, choose] = useState<7 | 30>(7);
   const [details, expand] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -141,7 +142,7 @@ export function DoctorDashboard({ report, shareId }: { report: Report; shareId: 
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        {kinds.map((k) => {
+        {available.map((k) => {
           const latest = stats.items.find((r) => r.kind === k);
           const on = kind === k,
             color = on ? C.white : C.navy;

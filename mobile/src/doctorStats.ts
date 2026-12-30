@@ -1,6 +1,7 @@
 import type { Kind, Reading } from './Vitals';
 
 export type Report = {
+  vital_kinds?: Kind[];
   allow_pdf?: boolean;
   as_of: string;
   expires_at: string;
@@ -24,7 +25,9 @@ export function summarize(report: Report, kind: Kind, period: 7 | 30) {
     start = end - period + 1;
   const within = (date: string) =>
     indiaDay(date) >= start && Date.parse(date) <= Date.parse(report.as_of);
-  const items = report.readings.filter((r) => within(r.measured_at));
+  const items = report.readings.filter(
+    (r) => (!report.vital_kinds || report.vital_kinds.includes(r.kind)) && within(r.measured_at),
+  );
   const rows = items.filter((r) => r.kind === kind);
   const groups = new Map<number, Reading[]>();
   for (const r of rows) {

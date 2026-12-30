@@ -44,9 +44,22 @@ async def create_local_tables():
                         )
             if "doctor_shares" in existing:
                 cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("doctor_shares"))
+                if not any(c["name"] == "vital_kinds" for c in cols):
+                    await conn.execute(
+                        text(
+                            """ALTER TABLE doctor_shares ADD COLUMN vital_kinds JSON
+                        NOT NULL DEFAULT '["BP","GLUCOSE","PULSE"]'"""
+                        )
+                    )
+                if not any(c["name"] == "doses_stopped_at" for c in cols):
+                    await conn.execute(
+                        text("ALTER TABLE doctor_shares ADD COLUMN doses_stopped_at DATETIME")
+                    )
                 if not any(c["name"] == "allow_pdf" for c in cols):
                     await conn.execute(
-                        text("ALTER TABLE doctor_shares ADD COLUMN allow_pdf BOOLEAN NOT NULL DEFAULT 0")
+                        text(
+                            "ALTER TABLE doctor_shares ADD COLUMN allow_pdf BOOLEAN NOT NULL DEFAULT 0"
+                        )
                     )
                 if not any(c["name"] == "credential_id" for c in cols):
                     await conn.execute(

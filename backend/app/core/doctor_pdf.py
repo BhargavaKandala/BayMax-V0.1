@@ -43,7 +43,8 @@ def render_report(data, days, patient, doctor):
     def within(t):
         return start <= t.astimezone(IST).date() and t <= end
 
-    rows = [r for r in data["readings"] if within(r["measured_at"])]
+    shared = [k for k in KINDS if k in data.get("vital_kinds", KINDS)]
+    rows = [r for r in data["readings"] if r["kind"] in shared and within(r["measured_at"])]
     out = BytesIO()
     c = Canvas(out, pagesize=A4, pageCompression=1)
     c.setTitle("BayMax | Shared health records")
@@ -117,7 +118,8 @@ def render_report(data, days, patient, doctor):
     columns(
         177, [(48, "MEASUREMENT"), (211, "LATEST"), (301, "MEAN"), (410, "READINGS"), (492, "DAYS")]
     )
-    for i, (kind, (name, unit)) in enumerate(KINDS.items()):
+    for i, kind in enumerate(shared):
+        name, unit = KINDS[kind]
         group = [r for r in rows if r["kind"] == kind]
         y = 200 + i * 32
         if i % 2 == 0:
@@ -131,13 +133,13 @@ def render_report(data, days, patient, doctor):
         label(492, y + 20, f"{count}/{days}")
     label(
         LEFT,
-        312,
+        216 + 32 * len(shared),
         "Means use all readings in this window. Days count distinct dates with a reading.",
         9,
         GREY,
     )
 
-    y = 330
+    y = 234 + 32 * len(shared)
 
     def table(title, headings, entries, draw):
         nonlocal y

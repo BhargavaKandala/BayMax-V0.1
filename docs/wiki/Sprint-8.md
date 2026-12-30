@@ -6,9 +6,9 @@ A doctor can download a dated copy of records an elder has agreed to share. Each
 
 1. Follow the [doctor review guide](Sprint-6.md) to create a verified test doctor in the local preview. The preview uses fictional records and cannot contact DocTrace.
 2. In **Doctor access**, select **Create pairing code**. In a separate elder session, open **Vitals → Doctor sharing → Add doctor**. Enter the doctor's phone and code.
-3. Select **Allow PDF downloads**. Leave **Also share recorded doses** off for a vitals-only report. Confirm the doctor's name, council, registration, expiry and both sharing choices before approving.
+3. Tap **Continue**. Choose [the vitals and access period](Sprint-12.md), then select **Allow PDF downloads**. Leave **Also share recorded doses** off for a vitals-only report. Select **Review sharing** and confirm the doctor's name, council, registration, expiry and permissions before approving.
 4. On the [doctor dashboard](Sprint-7.md), open the patient, choose **7 days** or **30 days** and select **Download PDF**. Android opens a document picker. On the web, check browser downloads. Save to a private location.
-5. The PDF covers all three vital types, even when the dashboard shows one chart. It lists dates in India Standard Time, latest values, means, counts and individual readings. A separate dose section appears only with dose permission. Check that the vitals-only copy has no medicine names.
+5. The PDF covers each vital the elder selected, even when the dashboard shows one chart. It lists dates in India Standard Time, latest values, means, counts and individual readings. A separate dose section appears only with dose permission. Check that the vitals-only copy has no medicine names.
 6. In the elder session, select **Remove access**. New downloads stop immediately. Previously saved files remain with the recipient. A new pairing with downloads off also closes the old permission.
 
 [View a fictional example with dose sharing](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/docs/screens/doctor-pdf.png)

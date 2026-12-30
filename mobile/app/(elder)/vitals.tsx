@@ -6,6 +6,7 @@ import { Button, Card, Chip, Field, Label, Notice, Page, Row, Sheet } from '@/ui
 import { api, RequestError } from '@/services/apiClient';
 import {
   Kind,
+  kinds,
   Reading,
   Picker,
   Readings,
@@ -21,6 +22,7 @@ import { DoctorActivity } from '@/DoctorActivity';
 
 type Grant = {
   id: string;
+  vital_kinds: Kind[];
   phone: string;
   expires_at: string;
   include_doses: boolean;
@@ -67,7 +69,12 @@ export default function Vitals() {
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
   const [version, refresh] = useState(0);
-  const [panel, open] = useState<'manual' | 'csv' | 'pair' | 'approve' | 'export' | 'ble' | null>(null);
+  const [panel, open] = useState<
+    'manual' | 'csv' | 'pair' | 'scope' | 'approve' | 'export' | 'ble' | null
+  >(null);
+  const [selected, choose] = useState<Kind[]>([]);
+  const [days, setDays] = useState<1 | 3 | 7>(1);
+  const duration = (n: number) => (n === 1 ? t('oneDay') : t('daysWindow', { n }));
   const [doctor, identify] = useState<DoctorIdentity | null>(null);
   const [devices, list] = useState<Device[] | null>(null);
   const [sample, preview] = useState<Sample | null>(null);
@@ -121,6 +128,8 @@ export default function Vitals() {
     setB('');
     include(false);
     allowPdf(false);
+    choose([]);
+    setDays(1);
     fail('');
   }
   async function connect(device?: Device) {
@@ -146,7 +155,7 @@ export default function Vitals() {
     fail('');
     try {
       identify(await api<DoctorIdentity>('/doctor/preview', { phone: '+91' + a, code: b }));
-      open('approve');
+      open('scope');
     } catch {
       fail(t('codeError'));
     } finally {
@@ -230,11 +239,20 @@ export default function Vitals() {
             <Card key={s.id}>
               <Registration doctor={s.doctor} />
               <Label bold>{s.phone}</Label>
+              <Label>{(s.vital_kinds ?? kinds).map((k) => t(k)).join(' · ')}</Label>
               <Label>{t(s.include_doses ? 'withDoses' : 'vitalsOnly')}</Label>
               <Label>{t(s.allow_pdf ? 'pdfAllowed' : 'viewOnly')}</Label>
               <Label>
                 {t('expires')} · {stamp(s.expires_at)}
               </Label>
+              {s.include_doses && (
+                <Button
+                  title={t('stopDoses')}
+                  kind="outline"
+                  disabled={busy}
+                  onPress={() => void submit('/doctor/consent/' + s.id + '/doses', undefined, 'DELETE')}
+                />
+              )}
               {s.allow_pdf && (
                 <>
                   <Label size={16}>{t('pdfWarning')}</Label>
@@ -297,6 +315,7 @@ export default function Vitals() {
       )}
       {panel && (
         <Sheet
+          key={panel}
           title={
             panel === 'ble'
               ? t('bluetooth')
@@ -377,6 +396,38 @@ export default function Vitals() {
                 keyboardType="number-pad"
                 onChangeText={(v) => setB(numberText(v))}
               />
+            </>
+          )}
+          {panel === 'scope' && (
+            <>
+              <Label bold>
+                {doctor?.full_name} · +91{a}
+              </Label>
+              <Label bold>{t('chooseVitals')}</Label>
+              <Row wrap>
+                {kinds.map((k) => (
+                  <Chip
+                    key={k}
+                    title={t(k)}
+                    selected={selected.includes(k)}
+                    onPress={() =>
+                      choose((prev) => (prev.includes(k) ? prev.filter((v) => v !== k) : [...prev, k]))
+                    }
+                  />
+                ))}
+              </Row>
+              <Label bold>{t('accessLength')}</Label>
+              <Row wrap>
+                {([1, 3, 7] as const).map((n) => (
+                  <Chip
+                    key={n}
+                    role="radio"
+                    title={duration(n)}
+                    selected={days === n}
+                    onPress={() => setDays(n)}
+                  />
+                ))}
+              </Row>
               <Chip title={t('includeDoses')} selected={doses} onPress={() => include(!doses)} />
               <Chip title={t('allowPdf')} selected={pdf} onPress={() => allowPdf(!pdf)} />
               <Label size={15}>{t('pdfWarning')}</Label>
@@ -386,10 +437,13 @@ export default function Vitals() {
             <>
               {doctor && <Registration doctor={doctor} />}
               <Label bold>+91{a}</Label>
+              <Label bold>{selected.map((k) => t(k)).join(' · ')}</Label>
+              <Label>{t('accessFor', { duration: duration(days) })}</Label>
               <Label>{t(doses ? 'withDoses' : 'vitalsOnly')}</Label>
               <Label bold>{t(pdf ? 'pdfAllowed' : 'viewOnly')}</Label>
               {pdf && <Label>{t('pdfWarning')}</Label>}
               <Label>{t('consentHint')}</Label>
+              <Button kind="outline" title={t('edit')} disabled={busy} onPress={() => open('scope')} />
             </>
           )}
           {panel === 'export' && <Label>{t('exportHint')}</Label>}
@@ -406,6 +460,12 @@ export default function Vitals() {
             ) : null
           ) : panel === 'pair' ? (
             <Button title={t('continue')} onPress={checkDoctor} loading={busy} />
+          ) : panel === 'scope' ? (
+            <Button
+              title={t('reviewShare')}
+              disabled={!selected.length}
+              onPress={() => open('approve')}
+            />
           ) : panel === 'approve' ? (
             <Button
               loading={busy}
@@ -416,6 +476,8 @@ export default function Vitals() {
                   code: b,
                   approve: true,
                   credential_id: doctor?.id,
+                  vital_kinds: selected,
+                  access_days: days,
                   include_doses: doses,
                   allow_pdf: pdf,
                 })
