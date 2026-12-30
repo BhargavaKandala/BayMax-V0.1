@@ -11,11 +11,12 @@ from sqlalchemy.exc import IntegrityError
 from app.core.auth import DoctorPhone, limiter
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
-from app.core.registry import check_registration, provider
+from app.core.registry import check_registration, normalize, provider
 from app.models.tables import DoctorCredential as Credential
 from app.schemas.dto import Payload
 
 router = APIRouter(tags=["Doctor credentials"])
+CORRECTION_FIELDS = ("full_name", "council", "registration")
 
 
 class Application(Payload):
@@ -70,7 +71,7 @@ def current_match(c):
 def result(c):
     state = c.status
     outcome = c.registry_result
-    if c.registry and not current_match(c) and outcome != "REVIEW":
+    if c.registry and not c.correction_field and not current_match(c) and outcome != "REVIEW":
         outcome = "UNAVAILABLE"
     if state == "VERIFIED":
         if c.expires_at <= utcnow():
@@ -85,6 +86,7 @@ def result(c):
         submitted_at=c.submitted_at,
         registry_checked=c.registry_checked,
         registry_until=c.registry_until,
+        correction_field=c.correction_field,
         **identity(c),
     )
 
@@ -107,6 +109,32 @@ async def status(phone: DoctorPhone, db: DB):
     return result(c)
 
 
+@router.get("/doctor/credential/history")
+async def application_history(phone: DoctorPhone, db: DB):
+    rows = await db.scalars(
+        select(Credential)
+        .filter_by(phone=phone)
+        .order_by(Credential.submitted_at.desc(), Credential.id.desc())
+        .limit(10)
+    )
+    items = []
+    for c in rows:
+        state = result(c)["status"]
+        if state == "PENDING" and c.correction_field:
+            state = "CORRECTION"
+        items.append(
+            dict(
+                status=state,
+                submitted_at=c.submitted_at,
+                council=c.council,
+                registration=c.registration,
+                registry=c.registry,
+                correction_field=c.correction_field,
+            )
+        )
+    return {"items": items}
+
+
 @router.post("/doctor/credential")
 async def apply(body: Application, phone: DoctorPhone, db: DB):
     limiter.check("registration:" + phone, 5, seconds=300)
@@ -116,7 +144,7 @@ async def apply(body: Application, phone: DoctorPhone, db: DB):
     await lock_writes(db)
     await expire(db)
     if body.replaces:
-        await close_pending(db, phone, body.replaces)
+        await close_pending(db, phone, body.replaces, body)
     c = Credential(
         phone=phone, registry=source, **body.model_dump(exclude={"replaces", "allow_doctrace"})
     )
@@ -128,37 +156,51 @@ async def apply(body: Application, phone: DoctorPhone, db: DB):
     return result(await check_registration(db, c))
 
 
-async def close_pending(db, phone, key):
-    changed = await db.scalar(
-        update(Credential)
-        .filter_by(id=key, phone=phone, status="PENDING")
-        .values(status="WITHDRAWN", revoked_at=utcnow(), revoked_by="applicant")
-        .returning(Credential.id)
+async def close_pending(db, phone, key, replacement=None):
+    current = await db.scalar(
+        select(Credential).filter_by(id=key, phone=phone, status="PENDING").with_for_update()
     )
-    if not changed:
+    if not current:
         raise HTTPException(409, "Application is no longer pending")
+    field = current.correction_field
+    if replacement and field:
+        if field not in CORRECTION_FIELDS or normalize(getattr(current, field)) == normalize(
+            getattr(replacement, field)
+        ):
+            raise HTTPException(409, "Correct the requested field before resubmitting")
+    current.status = "REPLACED" if replacement else "WITHDRAWN"
+    current.revoked_at, current.revoked_by = utcnow(), "applicant"
+    await db.flush()
 
 
 @router.delete("/doctor/credential/{key}")
 async def withdraw(key: UUID, phone: DoctorPhone, db: DB):
+    await lock_writes(db)
     await close_pending(db, phone, key)
     await db.commit()
     return {"status": "WITHDRAWN"}
 
 
-async def decide(db, key: UUID, action, reviewer, source=None, until=None):
+async def decide(db, key: UUID, action, reviewer, source=None, until=None, *, field=None):
     await lock_writes(db)
     await expire(db)
-    c = await db.get(Credential, key, with_for_update=True)
+    c = await db.get(Credential, key, with_for_update=True, populate_existing=True)
     if not c or c.status != ("VERIFIED" if action == "revoke" else "PENDING"):
         raise ValueError("Application unavailable or already decided")
     now = utcnow()
     if not reviewer.strip() or len(reviewer) > 80:
         raise ValueError("Supply the reviewer's identifier")
+    if c.correction_field and action != "reject":
+        raise ValueError("A corrected application is required")
     if action == "revoke":
         c.status, c.revoked_by, c.revoked_at = "REVOKED", reviewer, now
     else:
-        if action == "approve":
+        if action == "correct":
+            if field not in CORRECTION_FIELDS:
+                raise ValueError("Specify a field to correct")
+            c.correction_field = field
+            c.registry_result, c.registry_until = None, None
+        elif action == "approve":
             if c.registry and not current_match(c):
                 raise ValueError("A current registry match is required")
             if (

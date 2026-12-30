@@ -4,11 +4,17 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 10](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-10) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 11](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-11) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
+
+## Sprint 11 · Reviewer corrections and application history
+
+Reviewers can flag a name, council or registration number. In **Doctor access**, correct the highlighted field and resubmit for a new review. Open **Application history** to see up to ten recent submissions. Approval and scheduled registry checks pause while a correction is outstanding.
+
+[Try the walkthrough](docs/wiki/Sprint-11.md) or [see a fictional example](docs/screens/doctor-correction.png). The flow works in manual review, registry export and DocTrace modes.
 
 ## Sprint 10 · Doctor applications and DocTrace limits
 
@@ -46,7 +52,7 @@ Sign in as an elder and open **Vitals**. Record blood pressure, glucose and puls
 
 **Doctor sharing** requires a current registration review, a matching phone number, a one-time code and the elder’s explicit approval. Read-only access lasts up to seven days and can be revoked earlier. Dose history requires a separate choice. Check the recipient before approving.
 
-Use fictional data and two online sessions for the [walkthrough](docs/wiki/Sprint-5.md). PostgreSQL requires [migration 0008](backend/README.md#postgresql-and-firebase). The local SQLite preview updates on startup.
+Use fictional data and two online sessions for the [walkthrough](docs/wiki/Sprint-5.md). PostgreSQL requires [migration 0009](backend/README.md#postgresql-and-firebase). The local SQLite preview updates on startup.
 
 ## Sprint 4 · Weekly reports
 
@@ -79,7 +85,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.87 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 10. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.88 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 11. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.

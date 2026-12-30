@@ -130,6 +130,11 @@ async def doctor_access(api, elder, phone, token):
         json={"full_name": "Demo Doctor", "council": "Test Council", "registration": "TEST-01"},
     )
     original = application.json()["id"]
+    async with Session() as db:
+        await decide(db, UUID(original), "correct", "demo", field="registration")
+    assert (await api.get("doctor/credential", headers=viewer)).json()[
+        "correction_field"
+    ] == "registration"
     replacement_request = await api.post(
         "doctor/credential",
         headers=viewer,
@@ -142,10 +147,15 @@ async def doctor_access(api, elder, phone, token):
     )
     cid = replacement_request.json()["id"]
     assert cid != original
+    history = "doctor/credential/history"
+    assert (await api.get(history, headers=elder)).status_code == 401
+    items = (await api.get(history, headers=viewer)).json()["items"]
+    assert [i["status"] for i in items] == ["PENDING", "REPLACED"]
+    assert items[-1]["correction_field"] == "registration"
     assert (await api.delete("doctor/credential/" + original, headers=viewer)).status_code == 409
     assert (await api.delete("doctor/credential/" + cid, headers=elder)).status_code == 401
     assert (await api.post("doctor/code", headers=viewer)).status_code == 403
-    print("Passed doctor application correction and isolation.")
+    print("Passed reviewer correction, application history and account isolation.")
     async with Session() as db:
         await decide(db, UUID(cid), "approve", "demo", "test register", utcnow() + timedelta(days=10))
     code = (await api.post("doctor/code", headers=viewer)).json()["code"]

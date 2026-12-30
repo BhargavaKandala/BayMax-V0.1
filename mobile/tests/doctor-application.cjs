@@ -63,11 +63,27 @@ async function check(browser, language, name) {
     await tap('editApplication');
     assert.ok(await button('resubmit').isDisabled());
     await tap('cancel');
+    status = {
+      ...status,
+      correction_field: 'registration',
+      registry_result: null,
+      registry_until: null,
+    };
+    await tap('refresh');
+    await text('correctionNeeded').waitFor();
+    await text('correctionHint').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await tap('editApplication');
+    await tap('allowDocTrace');
+    assert.ok(await button('resubmit').isDisabled());
+    await field(t.regNumber).fill('TEST-11');
+    assert.ok(await button('resubmit').isEnabled());
+    await tap('cancel');
     await tap('withdrawApplication');
     await text('withdrawHint').waitFor();
     await tap('cancel');
     assert.deepEqual(errors, []);
-    console.log(language, 'DocTrace opt-in, match pending identity, edit and cancel passed');
+    console.log(language, 'DocTrace opt-in, correction, fresh consent and cancellation passed');
   } finally {
     await page.context().close();
   }

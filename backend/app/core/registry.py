@@ -106,6 +106,7 @@ async def reserve_attempt(db, key, previous):
             Credential.id == key,
             Credential.status.in_(("PENDING", "VERIFIED")),
             Credential.registry_checked == previous,
+            Credential.correction_field.is_(None),
             Credential.registry == "DOCTRACE",
         )
     )
@@ -167,7 +168,7 @@ async def from_doctrace(c, attempt):
 async def check_registration(db, c):
     # Release the database connection before reading the export or waiting for HTTPS.
     key, previous, source = c.id, c.registry_checked, c.registry
-    if not source or source != provider():
+    if not source or source != provider() or c.correction_field:
         return c
     await db.commit()
     attempt = await reserve_attempt(db, key, previous) if source == "DOCTRACE" else None
@@ -191,7 +192,7 @@ async def check_registration(db, c):
         outcome, until = "UNAVAILABLE", None
     await lock_writes(db)
     c = await db.get(Credential, key, populate_existing=True, with_for_update=True)
-    if c.status not in ("PENDING", "VERIFIED") or c.registry_checked != previous:
+    if c.status not in ("PENDING", "VERIFIED") or c.correction_field or c.registry_checked != previous:
         await db.commit()
         return c
     now = utcnow()
@@ -209,7 +210,7 @@ async def check_registration(db, c):
         # The same registration may already belong to a different verified phone.
         await db.rollback()
         c = await db.get(Credential, key, with_for_update=True)
-        if c.status == "PENDING":
+        if c.status == "PENDING" and not c.correction_field:
             c.registry_result, c.registry_checked, c.registry_until = "REVIEW", now, None
         await db.commit()
     return c
@@ -227,6 +228,7 @@ async def recheck_due():
                 select(Credential.id)
                 .where(
                     Credential.registry == source,
+                    Credential.correction_field.is_(None),
                     or_(
                         (Credential.status == "VERIFIED") & (Credential.expires_at > now),
                         (Credential.status == "PENDING") & (Credential.submitted_at >= now - 7 * DAY),

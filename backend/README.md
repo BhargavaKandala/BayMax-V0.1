@@ -58,6 +58,7 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `POST /auth/verify-otp` | Exchange a Firebase ID token or the configured local test code for a bearer token. Pass `doctor_view: true` to open only the doctor endpoints. |
 | `GET /vitals`, `POST /vitals`, `DELETE /vitals/{reading_id}` | Elders can read their last 30 days and active grants, add a batch of 1–100 readings or remove one reading. |
 | `GET /doctor/credential`, `POST /doctor/credential` | Read the viewer’s application or submit `full_name`, `council` and `registration`. To replace a pending application, include its UUID in `replaces`. DocTrace submissions require `allow_doctrace: true`. |
+| `GET /doctor/credential/history` | Read the ten latest applications for the signed-in doctor, including status and the requested correction field. |
 | `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
 | `POST /doctor/preview` | Match the elder’s submitted phone and code. Review the returned doctor identity and send its `id` as `credential_id` with consent. |
@@ -115,7 +116,7 @@ Report labels are English. The Windows pilot uses Nirmala for Indian scripts. On
 
 ### Automated registry checks
 
-Apply migration `0008` before starting the API or worker on PostgreSQL. SQLite adds the registry fields, PDF permission, activity and pilot usage tables at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+Apply migration `0009` before starting the API or worker on PostgreSQL. SQLite adds the correction and registry fields, PDF permission, activity and pilot usage tables at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
 
 | Server configuration | Behavior |
 | --- | --- |
@@ -125,7 +126,7 @@ Apply migration `0008` before starting the API or worker on PostgreSQL. SQLite a
 
 DocTrace is an independent service. No live provider key is included. Confirm authorization, terms and lookup costs before enabling it. Keep the key out of mobile builds, logs and Git. The local OTP preview disables live lookup. The credential records the provider, outcome and timing. A separate lookup table holds an attempt ID, time, HTTP status and reported remaining quota. It contains no keys or practitioner identifiers.
 
-**Application changes** — The response distinguishes `provider` for new applications from `registry` on the current record. Doctors may correct a pending application by submitting a fresh request with `replaces`. The server withdraws the old record and creates the replacement in one transaction. Invalid replacements leave the original pending. The previous ID cannot receive approval. Withdrawal retains the original record and closes future checks. A request already sent may finish. A live DocTrace submission without explicit opt-in returns 409, including from older clients. Update mobile clients before enabling live checks.
+**Application changes** — The response distinguishes `provider` for new applications from `registry` on the current record. Doctors may correct a pending application by submitting a fresh request with `replaces`. The server marks the old record `REPLACED` and creates the replacement in one transaction. Invalid replacements leave the original pending. The previous ID cannot receive approval. Withdrawal retains the original record and closes future checks. A request already sent may finish. A live DocTrace submission without explicit opt-in returns 409, including from older clients. Update mobile clients before enabling live checks.
 
 **Pilot usage** — From the root, run `.\start-firebase.ps1 -Review @('usage')` after starting the updated pilot. For a standalone server, run `review_doctor.py usage` with its database settings. Neither command makes a provider lookup. The [Sprint 10 guide](../docs/wiki/Sprint-10.md) explains each field.
 
@@ -174,6 +175,21 @@ $until = Read-Host 'Review deadline in ISO 8601 with UTC offset'
 - `REVIEW` blocks a new approval and revokes an existing verified registration. Examples include conflicting details, duplicate records, a different verified phone or an adverse standing. Correct the record and recheck a pending application, or reject it. Revoked registrations require a new application and fresh consent.
 
 ### Review doctor applications
+
+For a [correction request](../docs/wiki/Sprint-11.md), use the following commands from the repository root on the private Windows pilot. Use a private terminal. The commands display registration and contact details.
+
+```powershell
+.\start-firebase.ps1 -Review @('pending')
+$id = Read-Host 'Pending application UUID'
+$reviewer = Read-Host 'Reviewer identifier'
+.\start-firebase.ps1 -Review @('correct',$id,'--reviewer',$reviewer,'--field','registration')
+.\start-firebase.ps1 -Review @('corrections')
+```
+
+Choose one of `full_name`, `council` or `registration` for `--field`. The pending list excludes cases awaiting correction. The corrections list shows these separately. Both queues are oldest first. Only a pending application can be flagged. The app receives `correction_field` on its current pending application. The history labels this state `CORRECTION`. No reviewer notes are accepted.
+
+A correction clears prior match evidence and blocks approval, background checks and operator rechecks on that submission. The applicant can withdraw or submit a replacement with a changed value and fresh DocTrace consent where applicable. Submission rejects unchanged values after case and whitespace normalization. An operator can still reject the old request. A downgrade from migration `0009` closes outstanding corrections as rejected so older workers cannot approve them.
+
 
 The reviewer needs restricted access to the API host and its database. No doctor or caregiver account can approve an application. For manual reviews the operator records a reviewer, decision time, register reference and deadline.
 

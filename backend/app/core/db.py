@@ -36,6 +36,7 @@ async def create_local_tables():
                     ("registry_result", "VARCHAR(16)"),
                     ("registry_checked", "DATETIME"),
                     ("registry_until", "DATETIME"),
+                    ("correction_field", "VARCHAR(16)"),
                 ):
                     if name not in known:
                         await conn.execute(

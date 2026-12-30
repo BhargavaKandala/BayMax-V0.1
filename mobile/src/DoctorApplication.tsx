@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Clock3, ClipboardCheck } from 'lucide-react-native';
+import { Clock3, ClipboardCheck, FilePenLine } from 'lucide-react-native';
 import { useApp } from './state';
 import { Button, Card, Chip, Field, Label, Notice, Row } from './ui';
 import { api, RequestError } from './services/apiClient';
@@ -8,7 +8,14 @@ import { DoctorIdentity, stamp } from './Vitals';
 import { C } from './theme/tokens';
 
 type Provider = 'DOCTRACE' | 'EXPORT' | null;
+export const correctionLabels = {
+  full_name: 'name',
+  council: 'council',
+  registration: 'regNumber',
+} as const;
+export type Correction = keyof typeof correctionLabels;
 type Submitted = Omit<DoctorIdentity, 'expires_at'> & {
+  correction_field?: Correction | null;
   submitted_at: string;
   registry: Provider;
   registry_result: string | null;
@@ -59,6 +66,22 @@ export function DoctorApplication({ review, refresh }: { review: Review; refresh
   const [council, setCouncil] = useState(pending?.council || '');
   const [registration, setRegistration] = useState(pending?.registration || '');
   const live = review.provider === 'DOCTRACE';
+  const field = pending?.correction_field;
+  const normalize = (value: string) => value.trim().toUpperCase().replace(/\s+/g, ' ');
+  const unchanged =
+    field &&
+    pending &&
+    normalize(pending[field]) === normalize({ full_name: name, council, registration }[field]);
+  const guidance = field && (
+    <View style={{ backgroundColor: C.pale, borderRadius: 14, padding: 14, gap: 6 }}>
+      <Label bold color={C.brown}>
+        {t(correctionLabels[field])}
+      </Label>
+      <Label size={16} color={C.brown}>
+        {t('correctionHint')}
+      </Label>
+    </View>
+  );
 
   async function submit() {
     if (busy) return;
@@ -98,9 +121,15 @@ export function DoctorApplication({ review, refresh }: { review: Review; refresh
     return (
       <Card>
         <Row>
-          <Clock3 color={C.teal} size={24} />
-          <Label bold color={C.teal}>
-            {t(review.status === 'ON_HOLD' ? 'registryHold' : 'reviewPending')}
+          {field ? <FilePenLine color={C.brown} size={24} /> : <Clock3 color={C.teal} size={24} />}
+          <Label bold color={field ? C.brown : C.teal}>
+            {t(
+              field
+                ? 'correctionNeeded'
+                : review.status === 'ON_HOLD'
+                  ? 'registryHold'
+                  : 'reviewPending',
+            )}
           </Label>
         </Row>
         <View style={{ gap: 4 }}>
@@ -110,17 +139,19 @@ export function DoctorApplication({ review, refresh }: { review: Review; refresh
           </Label>
         </View>
         <CheckTimes review={review} />
-        <Label>
-          {t(
-            review.registry_result === 'MATCH'
-              ? 'identityPending'
-              : review.registry_result === 'UNAVAILABLE'
-                ? 'registryUnavailable'
-                : review.registry_result === 'REVIEW'
-                  ? 'registryReview'
-                  : 'reviewHint',
-          )}
-        </Label>
+        {guidance || (
+          <Label>
+            {t(
+              review.registry_result === 'MATCH'
+                ? 'identityPending'
+                : review.registry_result === 'UNAVAILABLE'
+                  ? 'registryUnavailable'
+                  : review.registry_result === 'REVIEW'
+                    ? 'registryReview'
+                    : 'reviewHint',
+            )}
+          </Label>
+        )}
         {error && <Notice text={t(error)} />}
         {pending &&
           (mode === 'withdraw' ? (
@@ -131,7 +162,11 @@ export function DoctorApplication({ review, refresh }: { review: Review; refresh
             </>
           ) : (
             <>
-              <Button title={t('editApplication')} kind="outline" onPress={() => setMode('edit')} />
+              <Button
+                title={t('editApplication')}
+                kind={field ? 'primary' : 'outline'}
+                onPress={() => setMode('edit')}
+              />
               <Button
                 title={t('withdrawApplication')}
                 kind="danger"
@@ -153,6 +188,7 @@ export function DoctorApplication({ review, refresh }: { review: Review; refresh
         review.status !== 'NEW' && !pending && <Notice text={t('reviewEnded')} />
       )}
       {pending && <Label bold>{t('replaceHint')}</Label>}
+      {guidance}
       <Label>
         {t(live ? 'registryNotice' : review.provider === 'EXPORT' ? 'exportNotice' : 'reviewHint')}
       </Label>
@@ -173,6 +209,7 @@ export function DoctorApplication({ review, refresh }: { review: Review; refresh
         loading={busy}
         onPress={submit}
         disabled={
+          !!unchanged ||
           (live && !consent) ||
           name.trim().length < 2 ||
           council.trim().length < 2 ||

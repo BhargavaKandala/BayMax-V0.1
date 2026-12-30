@@ -4,7 +4,11 @@ Use synthetic profiles for all development and device checks.
 
 ## Local build results
 
-All 69 shared API tests passed on both SQLite and PostgreSQL 16.16. Four additional PostgreSQL tests passed for simultaneous care links, duplicate writes, overlapping worker runs, concurrent first dashboard reads and contention for the final DocTrace attempt. The PostgreSQL check upgraded a new database through revision 0008, reversed the migrations and reapplied them. All 30 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+All 75 shared API tests passed on both SQLite and PostgreSQL 16.16. Five additional PostgreSQL tests passed for simultaneous care links, duplicate writes, overlapping worker runs, concurrent first dashboard reads, contention for the final DocTrace attempt and competing approval and correction decisions. The PostgreSQL check upgraded a new database through revision 0009, reversed the migrations and reapplied them. All 30 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+
+Sprint 11 checked each correction field, stale and invalid changes, withdrawal, a late provider response, scheduled recheck suppression, and privacy for the ten most recent applications. The local SQLite upgrade ran twice and preserved an existing application. The reviewer CLI moved that record between its pending and correction queues.
+
+Chrome tested the [correction screen](docs/screens/doctor-correction.png) through replacement, review, [history](docs/screens/application-history.png), pairing and PDF download. A simulated DocTrace flow confirmed the correction and consent controls in all six languages at 360 pixels. The Firebase emulator checked application history isolation. Both Android packages passed bundle and permission checks. Physical-device testing remains open.
 
 Sprint 10 verified application correction, cancellation and withdrawal, opt-in before sending data to DocTrace, and protection against late responses. Tests cover the local attempt ceiling, rolling minute limit, provider exhaustion, timeouts and invalid quota headers. A disposable encrypted key exercised the pilot usage command. No live registration was sent. A successful public health check cannot establish authenticated access.
 
@@ -34,7 +38,7 @@ Chrome checked the history and callback screens at 360 × 740 in all six languag
 
 The [no-cost Firebase check](FIREBASE.md#local-verification-without-sms) signed in two fictional users through the Auth emulator and rejected incorrect codes, a mismatched number, a disabled account, a demo code and mixed proof. The two profiles linked and exchanged an SOS. The test intercepted the SDK send and verified a single message with an opaque event ID, recipient-only retrieval and separate display and human acknowledgements. Simulated Android interfaces covered automatic and manual sign-in, token refresh and stale tokens.
 
-The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,531,031 bytes. Its SHA-256 is `B9E0CE74CC2E16DB352EEA3DCEEE4D042F1901CBBE5C3A59CE08D79EA09D1404`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics, PDF export, access history, consent preview and application editing. Neither requests Bluetooth scan or advertising privileges.
+The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,535,127 bytes. Its SHA-256 is `0FCB24D40196DE80E5149142FCF62184D214EAB01F9C828B9ADBF25743704D89`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics, PDF export, access history, consent preview, correction requests and application history. Neither requests Bluetooth scan or advertising privileges.
 
 The [Firebase pilot](FIREBASE.md) has phone sign-in enabled for India. Google accepted the pilot's Auth lookup and FCM validation requests through HTTP v1 and the Admin SDK. The private API rejected a demo code and an invalid token. No real SMS or external notification was sent.
 
@@ -52,12 +56,12 @@ TypeScript, Python lint, the web export and Gradle's Android release build succe
 
 | Check | Verified result |
 | --- | --- |
-| File | `BayMax-Stage1-arm64.apk`, 37,871,738 bytes, below 40 MB |
+| File | `BayMax-Stage1-arm64.apk`, 37,877,278 bytes, below 40 MB |
 | Application | `in.medsociete.companion`, version 0.1.0, ARM64 only, target SDK 36 |
 | Signing | APK Signature Scheme v2 verified with one development signer |
 | Contents | Hermes bundle, local demo, test endpoint, chime audio, offline speech filter and volume handling |
 | Permissions | Notification, exact alarm and boot permissions present. Camera, microphone, overlay, external storage, direct calls and direct SMS permissions absent. |
-| SHA-256 | `1B6C8EA56D47CC31E279F80E8E8DF742AC2E8C88FFA85348D1CF063CA775BEAA` |
+| SHA-256 | `E06BCAD3B08F4718B35D59942A294FC02E8985AC1286389577846D84C9C32EF9` |
 
 Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A new build may have a different hash. The package has a development signing key, a fixed test code and a local HTTP endpoint. It is for testing with fictional data only.
 

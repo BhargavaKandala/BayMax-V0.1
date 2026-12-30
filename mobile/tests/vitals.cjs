@@ -23,6 +23,7 @@ function review(id, action) {
     process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
   );
   const args = ['review_doctor.py', action, id, '--reviewer', 'browser-test'];
+  if (action === 'correct') args.push('--field', 'registration');
   if (action === 'approve')
     args.push(
       '--identity-checked',
@@ -223,9 +224,21 @@ async function run() {
     await field(d, t.name).fill('Sample Doctor');
     await field(d, t.council).fill('Demo council');
     await field(d, t.regNumber).fill('OLD-' + suffix);
+    const original = d.waitForResponse(
+      (r) => r.url().endsWith('/doctor/credential') && r.request().method() === 'POST',
+    );
     await tap(d, 'requestReview');
+    const old = await (await original).json();
+    await text(d, t.reviewPending).waitFor();
+    review(old.id, 'correct');
+    await tap(d, 'refresh');
+    await text(d, t.correctionNeeded).waitFor();
+    await text(d, t.regNumber).waitFor();
+    if (process.env.MS_SCREENSHOTS)
+      await d.screenshot({ path: 'tmp/s11-correction.png', animations: 'disabled' });
     await tap(d, 'editApplication');
     assert.equal(await field(d, t.regNumber).inputValue(), 'OLD-' + suffix);
+    assert.ok(await d.getByRole('button', { name: t.resubmit, exact: true }).isDisabled());
     await field(d, t.regNumber).fill('SIM-' + suffix);
     const submitted = d.waitForResponse(
       (r) => r.url().endsWith('/doctor/credential') && r.request().method() === 'POST',
@@ -234,6 +247,7 @@ async function run() {
     const info = await (await submitted).json();
     assert.equal(info.status, 'PENDING');
     assert.equal(info.registration, 'SIM-' + suffix);
+    assert.notEqual(info.id, old.id);
     await text(d, t.reviewPending).waitFor();
     await text(d, t.manualReview).waitFor();
     if (process.env.MS_SCREENSHOTS)
@@ -242,6 +256,13 @@ async function run() {
     review(info.id, 'approve');
     await tap(d, 'refresh');
     await text(d, t.verifiedDoctor).waitFor();
+    await tap(d, 'applicationHistory');
+    await text(d, t.applicationReplaced).waitFor();
+    await text(d, t.applicationWithdrawn).waitFor();
+    await text(d, 'DEMO COUNCIL · OLD-' + suffix).waitFor();
+    if (process.env.MS_SCREENSHOTS)
+      await d.screenshot({ path: 'tmp/s11-history.png', animations: 'disabled' });
+    await d.getByRole('button', { name: t.cancel, exact: true }).last().click();
     if (process.env.MS_SCREENSHOTS)
       await d.screenshot({ path: 'tmp/s6-review.png', animations: 'disabled' });
     await tap(d, 'makeCode');
@@ -335,7 +356,7 @@ async function run() {
     await text(d, t.continue).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      'Vitals, registration withdrawal, correction, review, PDF download, history and revocation passed',
+      'Vitals, reviewer correction request, replacement, application history, PDF download and revocation passed',
     );
   } finally {
     await browser.close();

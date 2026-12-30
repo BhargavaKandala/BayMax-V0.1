@@ -7,7 +7,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from app.api.v1.credentials import Credential, decide, verified
+from app.api.v1.credentials import CORRECTION_FIELDS, Credential, decide, verified
 from app.core.db import Session, engine
 from app.core.registry import check_registration, pilot_usage, provider
 
@@ -15,10 +15,22 @@ from app.core.registry import check_registration, pilot_usage, provider
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=["pending", "active", "approve", "reject", "revoke", "recheck", "usage"]
+        "action",
+        choices=[
+            "pending",
+            "corrections",
+            "active",
+            "approve",
+            "correct",
+            "reject",
+            "revoke",
+            "recheck",
+            "usage",
+        ],
     )
     parser.add_argument("id", type=UUID, nargs="?")
     parser.add_argument("--reviewer")
+    parser.add_argument("--field", choices=CORRECTION_FIELDS)
     parser.add_argument("--source", help="Register or issuing council reference, no ID documents")
     parser.add_argument(
         "--until", type=datetime.fromisoformat, help="Expiry in ISO 8601 with UTC offset"
@@ -34,7 +46,11 @@ async def main():
     args = parser.parse_args()
     if args.action == "recheck" and not args.id:
         parser.error("Supply application ID")
-    if args.action not in ("pending", "active", "recheck", "usage") and not (args.id and args.reviewer):
+    if (args.action == "correct") != bool(args.field):
+        parser.error("Use --field with the correct action only")
+    if args.action not in ("pending", "corrections", "active", "recheck", "usage") and not (
+        args.id and args.reviewer
+    ):
         parser.error("Supply application ID and --reviewer")
     if args.action == "approve":
         if not (args.identity_checked and args.until and args.until.tzinfo):
@@ -53,16 +69,27 @@ async def main():
                 )
                 print("Local guard", stats["blocked"] or "open")
                 return
-            if args.action in ("pending", "active"):
-                where = verified() if args.action == "active" else (Credential.status == "PENDING",)
-                for c in await db.scalars(select(Credential).where(*where)):
+            if args.action in ("pending", "corrections", "active"):
+                where = (
+                    verified()
+                    if args.action == "active"
+                    else (
+                        Credential.status == "PENDING",
+                        Credential.correction_field.is_not(None)
+                        if args.action == "corrections"
+                        else Credential.correction_field.is_(None),
+                    )
+                )
+                for c in await db.scalars(
+                    select(Credential).where(*where).order_by(Credential.submitted_at)
+                ):
                     print(
                         c.id,
                         c.full_name,
                         c.phone,
                         c.council,
                         c.registration,
-                        c.registry_result or "manual",
+                        c.correction_field or c.registry_result or c.registry or "manual",
                         c.registry_until,
                         sep=" | ",
                     )
@@ -74,6 +101,7 @@ async def main():
                 if args.action == "recheck":
                     if (
                         not c.registry
+                        or c.correction_field
                         or c.registry != provider()
                         or c.status not in ("PENDING", "VERIFIED")
                     ):
@@ -83,7 +111,9 @@ async def main():
                 if not c.registry and not args.register_checked:
                     parser.error("Manual applications require --register-checked")
                 await db.commit()
-            await decide(db, args.id, args.action, args.reviewer, args.source, args.until)
+            await decide(
+                db, args.id, args.action, args.reviewer, args.source, args.until, field=args.field
+            )
             print("Decision recorded for", args.id)
     except ValueError as exc:
         parser.error(str(exc))

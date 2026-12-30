@@ -4,6 +4,7 @@ BayMax helps an elder remember medicines and keep family informed. Start with fi
 
 | Where to start | What you will do |
 | --- | --- |
+| [Sprint 11](Sprint-11.md) | Request a correction, replace a flagged submission and review private application history. |
 | [Sprint 10](Sprint-10.md) | Correct a doctor application, withdraw it or check DocTrace pilot usage. |
 | [Sprint 9](Sprint-9.md) | Check doctor access history and stop PDF downloads while keeping dashboard access. |
 | [Sprint 8](Sprint-8.md) | Enable DocTrace on the pilot and save a PDF with elder permission. |

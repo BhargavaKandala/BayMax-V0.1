@@ -10,6 +10,7 @@ import type { Report } from '@/doctorStats';
 import { C } from '@/theme/tokens';
 
 import { CheckTimes, DoctorApplication, Review } from '@/DoctorApplication';
+import { ApplicationHistory } from '@/ApplicationHistory';
 
 type Grant = { id: string; full_name: string; expires_at: string };
 type Invite = { code: string; expires_at: string };
@@ -163,6 +164,7 @@ export default function Doctor() {
               refresh={() => refresh((v) => v + 1)}
             />
           )}
+          {review && review.status !== 'NEW' && <ApplicationHistory />}
           <Button title={t('refresh')} kind="outline" onPress={() => refresh((v) => v + 1)} />
         </>
       )}

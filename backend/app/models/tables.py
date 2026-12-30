@@ -103,6 +103,7 @@ class DoctorCredential(Base):
     registry_result: Mapped[str | None] = mapped_column(sa.String(16))
     registry_checked: Mapped[datetime | None] = mapped_column(UTCDateTime)
     registry_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    correction_field: Mapped[str | None] = mapped_column(sa.String(16))
 
 
 for index, keys, condition in (
