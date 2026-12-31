@@ -8,11 +8,8 @@ import { Button, Card, Field, Label, Notice, Row, Sheet } from './ui';
 import { C } from './theme/tokens';
 import { stamp } from './Vitals';
 import { PharmacyFinder } from './Pharmacies';
-
-// Preserve decimal points and other invalid input so "1.5" can never become "15".
-function numberText(value: string) {
-  return value.replace(/[०-९০-৯௦-௯౦-౯]/g, (c) => String((c.charCodeAt(0) & 15) - 6));
-}
+import { numberText } from './services/pharmacies';
+import { activePlan, RefillPlan, statusKeys, type Plan } from './RefillPlan';
 
 const levels = {
   SHORT: 'stockShort',
@@ -30,8 +27,9 @@ type Stock = {
   level: keyof typeof levels;
   revision: string;
   refills: { at: string; added: number; total: number }[];
+  plans: Plan[];
 };
-type Medicine = {
+export type Medicine = {
   id: string;
   name: string;
   dosage: string;
@@ -144,6 +142,8 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
   const [visible, show] = useState(false);
   const [finder, locate] = useState(false);
   const [form, edit] = useState<{ med: Medicine; action: Action } | null>(null);
+  const [planId, plan] = useState<string | null>(null);
+  const planning = items?.find((m) => m.id === planId && m.stock && m.stock.level !== 'RECOUNT');
   const [version, refresh] = useState(0);
   useFocusEffect(
     useCallback(() => {
@@ -156,13 +156,21 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
           const data = await api<{ items: Medicine[] }>(path);
           if (live) {
             list(data.items);
+            plan((id) =>
+              id && data.items.some((m) => m.id === id && m.stock && m.stock.level !== 'RECOUNT')
+                ? id
+                : null,
+            );
             fail(false);
           }
         } catch (e) {
           if (live) {
             list(null);
+            plan(null);
             fail(true);
-            if (e instanceof RequestError && e.status === 403) edit(null);
+            if (e instanceof RequestError && [401, 403, 404].includes(e.status)) {
+              edit(null);
+            }
           }
         } finally {
           running = false;
@@ -185,14 +193,12 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
   function close() {
     show(false);
     edit(null);
+    plan(null);
     warn(false);
   }
-  async function save(changes: Record<string, number>) {
-    if (!form) return;
-    const { med, action } = form;
+  async function save(med: Medicine, changes: Record<string, string | number>) {
     try {
       const saved = await api<Medicine>(path + '/' + med.id, {
-        action,
         revision: med.stock?.revision ?? null,
         schedule_at: med.schedule_at,
         ...changes,
@@ -202,6 +208,7 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
     } catch (e) {
       if (!(e instanceof RequestError) || ![403, 404, 409].includes(e.status)) throw e;
       list(null);
+      plan(null);
       warn(true);
     }
     edit(null);
@@ -226,10 +233,23 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
       )}
       <Button icon={Pill} title={t('stockTitle')} kind="outline" onPress={() => show(true)} />
       {finder && <PharmacyFinder close={() => locate(false)} />}
-      {visible && !finder && (
+      {planning && (
+        <RefillPlan
+          key={planning.stock!.revision}
+          med={planning}
+          canEdit={canEdit}
+          save={(changes) => save(planning, changes)}
+          close={() => plan(null)}
+        />
+      )}
+      {visible && !finder && !planning && (
         <Sheet key={form?.med.id ?? 'list'} title={t('stockTitle')} onClose={close}>
           {form && canEdit ? (
-            <Form {...form} save={save} cancel={() => edit(null)} />
+            <Form
+              {...form}
+              save={(changes) => save(form.med, { action: form.action, ...changes })}
+              cancel={() => edit(null)}
+            />
           ) : (
             <>
               {conflict && <Notice text={t('stockChanged')} />}
@@ -253,6 +273,7 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
                   {items.map((m) => {
                     const s = m.stock;
                     const recount = s?.level === 'RECOUNT';
+                    const active = activePlan(s?.plans);
                     const tint = s && s.level !== 'OK' ? C.pale : C.soft;
                     const color = s && s.level !== 'OK' ? C.brown : C.teal;
                     return (
@@ -279,7 +300,20 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
                                     {t('stockSettings', { units: s.per_dose, days: s.alert_days })}
                                   </Label>
                                 </View>
-                                {canEdit && (
+                                {active && (
+                                  <Label bold color={C.teal}>
+                                    {t(statusKeys[active.status])} ·{' '}
+                                    {t('planPills', { n: active.quantity })}
+                                  </Label>
+                                )}
+                                {(canEdit || !!s.plans?.length) && (
+                                  <Button
+                                    kind={active ? 'primary' : 'outline'}
+                                    title={t(s.plans?.length ? 'planTitle' : 'planNew')}
+                                    onPress={() => plan(m.id)}
+                                  />
+                                )}
+                                {canEdit && !active && (
                                   <Button
                                     icon={PackagePlus}
                                     title={t('stockAdd')}
@@ -288,7 +322,7 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
                                 )}
                               </>
                             )}
-                            {canEdit && (
+                            {canEdit && !active && (
                               <Button
                                 kind="outline"
                                 title={t('stockAdjust')}
@@ -308,7 +342,7 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
                                 ))}
                               </View>
                             )}
-                            {canEdit && (
+                            {canEdit && !active && (
                               <Button
                                 kind="plain"
                                 title={t('stockStop')}

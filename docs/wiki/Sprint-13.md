@@ -11,7 +11,7 @@ Use the [local preview](https://github.com/BhargavaKandala/BayMax-V0.1#try-it-on
 3. In the elder session, mark the fictional dose as taken. When the dose syncs, open **Pill counts** again. Both sessions should show **Low supply** with seven pills left.
 4. On the caregiver dashboard, open **Pill counts** and select **Add refill**. Enter **12** pills added. The preview shows the new total of **19**. Save once. Look for **+12** under **Recent refills**. Both sessions should show 19 after refresh.
 5. Choose **Update count** and enter **3** as the new physical total. Save to see **Refill soon**. Changing the count does not create a refill entry.
-6. Choose **Stop counting** and read the confirmation. **Cancel** keeps the count. Confirming deletes this medicine's count and refill history. The medicine stays on the schedule.
+6. Choose **Stop counting** and read the confirmation. **Cancel** keeps the count. Confirming deletes this medicine's count, refill history and saved [refill plans](Sprint-15.md). The medicine stays on the schedule.
 
 | Elder after a synced dose | Caregiver after adding 12 |
 | --- | --- |

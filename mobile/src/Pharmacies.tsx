@@ -102,7 +102,18 @@ function Nearby({ origin, items, offset }: { origin: Point; items: Match[]; offs
   );
 }
 
-function Result({ item, index, call }: { item: Match; index: number; call: () => void }) {
+type Choose = (id: string) => void;
+function Result({
+  item,
+  index,
+  call,
+  choose,
+}: {
+  item: Match;
+  index: number;
+  call: () => void;
+  choose?: Choose;
+}) {
   const { t } = useApp();
   const [error, fail] = useState(false);
   return (
@@ -134,6 +145,7 @@ function Result({ item, index, call }: { item: Match; index: number; call: () =>
           {t('pharmOpen')}
         </Label>
       )}
+      {choose && <Button title={t('planSelect')} onPress={() => choose(item.id)} />}
       <Button
         kind="outline"
         icon={MapPin}
@@ -152,7 +164,7 @@ function Result({ item, index, call }: { item: Match; index: number; call: () =>
   );
 }
 
-export function PharmacyFinder({ close }: { close: () => void }) {
+export function PharmacyFinder({ close, choose }: { close: () => void; choose?: Choose }) {
   const { t } = useApp();
   const [text, write] = useState('');
   const [search, find] = useState<Search | null>(null);
@@ -300,7 +312,13 @@ export function PharmacyFinder({ close }: { close: () => void }) {
                 {t('pharmVerify')}
               </Label>
               {items.map((item, i) => (
-                <Result key={item.id} item={item} index={offset + i + 1} call={() => call(item)} />
+                <Result
+                  key={item.id}
+                  item={item}
+                  index={offset + i + 1}
+                  call={() => call(item)}
+                  choose={choose}
+                />
               ))}
               {offset + items.length < results.length && (
                 <Button

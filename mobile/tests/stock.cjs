@@ -89,7 +89,7 @@ async function exercise(browser, language, languageName) {
   async function capture(page, name) {
     if (!process.env.MS_SCREENSHOTS || language !== 'en-IN') return;
     await page.setViewportSize({ width: 420, height: 1060 });
-    await page.screenshot({ path: 'tmp/s13-' + name + '.png', animations: 'disabled' });
+    await page.screenshot({ path: 'tmp/s15-' + name + '.png', animations: 'disabled' });
     await page.setViewportSize({ width: 360, height: 760 });
   }
   try {
@@ -105,6 +105,7 @@ async function exercise(browser, language, languageName) {
     await tap(e, 'save');
     await total(e, 8);
     await tap(e, 'done');
+    let partner;
     if (language === 'en-IN') {
       const carer = await account('95' + suffix, 'CARETAKER', language);
       await post(
@@ -148,6 +149,8 @@ async function exercise(browser, language, languageName) {
       await label(c, '+12').waitFor();
       await narrow(c);
       await capture(c, 'refilled');
+      await tap(c, 'done');
+      partner = c;
       await total(e, 19);
     } else {
       await tap(e, 'stockTitle');
@@ -158,15 +161,84 @@ async function exercise(browser, language, languageName) {
     await total(e, 3);
     await label(e, t.stockRefill).waitFor();
     await narrow(e);
+    const updates = [];
+    const outside = [];
+    for (const p of pages) {
+      p.on('request', (req) => {
+        if (req.url().includes('/stock/') && req.method() === 'POST') updates.push(req.postDataJSON());
+        if (/^https?:/.test(req.url()) && !req.url().startsWith(base + '/')) outside.push(req.url());
+      });
+    }
+    await tap(e, 'planNew');
+    await tap(e, 'pharmTitle');
+    await field(e, 'pharmArea').fill('Vardhman Medicare Indore');
+    await tap(e, 'pharmSearch');
+    await tap(e, 'planSelect');
+    await field(e, 'planAmount').fill('1.5');
+    assert.ok(await e.getByRole('button', { name: t.planSave, exact: true }).last().isDisabled());
+    await field(e, 'planAmount').fill(language === 'bn-IN' ? '১৫' : '15');
+    await capture(e, 'plan');
+    await tap(e, 'planSave');
+    await label(e, t.planPlanned).waitFor();
+    assert.deepEqual(Object.keys(updates[0]).sort(), [
+      'action',
+      'pharmacy_id',
+      'quantity',
+      'revision',
+      'schedule_at',
+    ]);
+    assert.equal(updates[0].quantity, 15);
+    assert.ok(/^n\d+$/.test(updates[0].pharmacy_id));
+    await narrow(e);
+    if (partner) {
+      await tap(partner, 'stockTitle');
+      await tap(partner, 'planTitle');
+      await tap(partner, 'planPlace');
+      await label(partner, t.planPlaced).waitFor();
+      await tap(partner, 'done');
+      // The elder's open plan should follow the caregiver's change on the next refresh.
+      await label(e, t.planPlaced + ' · ' + t.planPills.replace('{n}', '15')).waitFor();
+      await label(e, med.dosage + ' · ' + t.stockTotal.replace('{n}', '3')).waitFor();
+    } else await tap(e, 'planPlace');
+    await tap(e, 'planMarkReady');
+    await label(e, t.planReady).waitFor();
+    await narrow(e);
+    await capture(e, 'ready');
+    await tap(e, 'planReceive');
+    assert.equal(await field(e, 'planActual').inputValue(), '');
+    await field(e, 'planActual').fill('9999');
+    assert.ok(await e.getByRole('button', { name: t.planConfirm, exact: true }).last().isDisabled());
+    await field(e, 'planActual').fill('10');
+    await label(e, t.planTotal.replace('{n}', '13')).waitFor();
+    await capture(e, 'receipt');
+    await tap(e, 'planConfirm');
+    await label(e, t.planReceived).waitFor();
+    await capture(e, 'history');
+    await tap(e, 'planAgain');
+    await label(e, t.planPlanned + ' · ' + t.planPills.replace('{n}', '15')).waitFor();
+    assert.equal(updates.at(-1).pharmacy_id, updates[0].pharmacy_id);
+    assert.equal(updates.at(-1).quantity, 15);
+    await tap(e, 'planCancel');
+    await label(e, t.planCancelHint).waitFor();
+    await tap(e, 'planCancel');
+    await label(e, t.planCancelled).waitFor();
+    await tap(e, 'done');
+    await total(e, 13);
+    await label(e, '+10').waitFor();
+    assert.deepEqual(
+      updates.map((u) => u.action),
+      ['PLAN', 'PLACED', 'READY', 'RECEIVE', 'PLAN', 'CANCEL'],
+    );
+    assert.deepEqual(outside, []);
     await tap(e, 'stockStop');
     await label(e, t.stockDelete).waitFor();
     await tap(e, 'cancel');
-    await total(e, 3);
+    await total(e, 13);
     await tap(e, 'stockStop');
     await tap(e, 'stockStop');
     await label(e, t.stockStart).waitFor();
     assert.deepEqual(errors, []);
-    console.log(language, 'inventory and refill screens passed');
+    console.log(language, 'counts, pharmacy plans, receipt, repeat and cancellation passed');
   } finally {
     for (const page of pages) await page.context().close();
   }

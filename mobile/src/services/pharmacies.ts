@@ -30,14 +30,23 @@ export function parse(row: string): Pharmacy {
   };
 }
 
+export function lookup(id: string) {
+  const row = directory().rows.find((entry) => entry.startsWith(id + '|'));
+  return row ? parse(row) : undefined;
+}
+
+// Preserve decimal points and other invalid input so "1.5" can never become "15".
+export function numberText(value: string) {
+  return value.replace(/[०-९০-৯௦-௯౦-౯]/g, (c) => String((c.charCodeAt(0) & 15) - 6));
+}
+
 function normalize(s: string) {
-  return s
+  return numberText(s)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/\bbangalore\b/g, 'bengaluru')
-    .replace(/\bbombay\b/g, 'mumbai')
-    .replace(/[०-९০-৯௦-௯౦-౯]/g, (c) => String((c.charCodeAt(0) & 15) - 6));
+    .replace(/\bbombay\b/g, 'mumbai');
 }
 
 const radians = Math.PI / 180;

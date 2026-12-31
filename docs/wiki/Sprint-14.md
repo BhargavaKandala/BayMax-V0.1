@@ -2,6 +2,8 @@
 
 The first part of MS-023 covers the pharmacy locator (F2.8). Use the India directory offline from the elder home screen, a linked caregiver’s dashboard or the offline demo. When [pill counts](Sprint-13.md) show a warning, you can open the same locator directly from that screen.
 
+You can also choose a shop for a [shared refill plan](Sprint-15.md) from **Pill counts**. Saving the plan shares the selected listing with linked caregivers. Searching alone keeps the results on your device.
+
 ## Try a search without location access
 
 1. Open **Find a pharmacy**. In **Shop, area or PIN code**, enter `Indore` and select **Search directory**. The directory matches the text it has for each listing. Regional-language keyboards can enter PIN digits.

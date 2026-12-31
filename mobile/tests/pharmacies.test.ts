@@ -5,6 +5,8 @@ import {
   valid,
   directory,
   parse,
+  lookup,
+  numberText,
   pins,
   distance,
   dial,
@@ -18,6 +20,15 @@ const rows = [
   'n3|2005000|7500000|Sample|City|+919000000001|',
   'n4|2010000|7500000|Distant|Far||1',
 ];
+
+test('refill plans resolve exact listings only and keep fractional input invalid', () => {
+  const shop = parse(directory().rows[0]);
+  assert.deepEqual(lookup(shop.id), shop);
+  assert.equal(lookup('n999999999999999'), undefined);
+  assert.equal(lookup(''), undefined);
+  assert.equal(numberText('१.৫'), '1.5');
+  assert.equal(numberText('౧௪०'), '140');
+});
 
 test('offline directory has unique OSM ids, India coordinates and safe optional phone links', () => {
   const snapshot = directory();

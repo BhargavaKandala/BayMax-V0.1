@@ -1,7 +1,10 @@
 """Stock belongs to the medicine, never to a particular phone or caregiver."""
 
+import json
+from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import AwareDatetime, Field
@@ -38,6 +41,72 @@ class Stop(Edit):
     action: Literal["STOP"]
 
 
+class Plan(Edit):
+    action: Literal["PLAN"]
+    pharmacy_id: str = Field(pattern=r"^[nwr][1-9][0-9]{0,14}$")
+    quantity: int = Field(strict=True, ge=1, le=9999)
+
+
+class Progress(Edit):
+    action: Literal["PLACED", "READY", "CANCEL"]
+    plan_id: UUID
+
+
+class Receive(Edit):
+    action: Literal["RECEIVE"]
+    plan_id: UUID
+    added: int = Field(strict=True, ge=1, le=9999)
+
+
+@lru_cache(maxsize=1)
+def pharmacies():
+    # Use the same public snapshot as the app. Never accept a submitted phone, name or URL.
+    path = Path(__file__).resolve().parents[4] / "mobile/src/data/pharmacies.json"
+    try:
+        rows = json.loads(path.read_text(encoding="utf8"))["rows"]
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(503, "Directory unavailable") from exc
+    return frozenset(row.partition("|")[0] for row in rows)
+
+
+transitions = {
+    "PLANNED": {"PLACED", "CANCEL"},
+    "PLACED": {"READY", "RECEIVE", "CANCEL"},
+    "READY": {"RECEIVE", "CANCEL"},
+}
+
+
+def update_plan(stock, body, role):
+    latest = stock.plans[0] if stock.plans else None
+    active = latest and latest["status"] in transitions
+    if isinstance(body, Plan):
+        if active:
+            raise HTTPException(409, "Refill already in progress")
+        if body.pharmacy_id not in pharmacies():
+            raise HTTPException(422, "Unknown pharmacy")
+        plan = dict(id=str(uuid4()), pharmacy_id=body.pharmacy_id, quantity=body.quantity, events=[])
+        status = "PLANNED"
+        history = stock.plans[:9]
+    elif isinstance(body, (Progress, Receive)):
+        if (
+            not active
+            or latest["id"] != str(body.plan_id)
+            or body.action not in transitions[latest["status"]]
+        ):
+            raise HTTPException(409, "Check the current refill plan")
+        plan = latest.copy()
+        status = {"RECEIVE": "RECEIVED", "CANCEL": "CANCELLED"}.get(body.action, body.action)
+        if isinstance(body, Receive):
+            plan["received"] = body.added
+        history = stock.plans[1:]
+    elif active:
+        raise HTTPException(409, "Finish or cancel the refill plan first")
+    else:
+        return
+    event = dict(status=status, at=utcnow().isoformat(), role=role)
+    stock.plans = [dict(plan, status=status, events=[*plan["events"], event]), *history]
+
+
 def item(med, stock):
     row = dict(
         id=med.id, name=med.name, dosage=med.dosage, schedule_at=med.client_updated_at, stock=None
@@ -51,6 +120,7 @@ def item(med, stock):
             alert_days=stock.alert_days,
             counted_at=stock.counted_at,
             refills=stock.refills,
+            plans=stock.plans,
             level=level,
             days=days,
         )
@@ -73,7 +143,7 @@ async def inventory(elder_id: UUID, actor: Current, db: DB):
 async def update_stock(
     elder_id: UUID,
     medication_id: UUID,
-    body: Annotated[Count | Refill | Stop, Field(discriminator="action")],
+    body: Annotated[Count | Refill | Stop | Plan | Progress | Receive, Field(discriminator="action")],
     actor: Current,
     db: DB,
     tasks: BackgroundTasks,
@@ -101,9 +171,13 @@ async def update_stock(
     ):
         raise HTTPException(409, "Refresh the count first")
     before = supply(med, stock)[0] if stock else None
+    if stock:
+        if stock.needs_count and not isinstance(body, (Count, Stop)):
+            raise HTTPException(409, "Recount after the schedule change")
+        update_plan(stock, body, actor.role)
     if isinstance(body, Count):
         if not stock:
-            stock = MedicineStock(medication_id=med.id, refills=[])
+            stock = MedicineStock(medication_id=med.id, refills=[], plans=[])
             db.add(stock)
         stock.remaining = body.remaining
         stock.per_dose = body.per_dose
@@ -116,9 +190,7 @@ async def update_stock(
         await db.delete(stock)
         await db.commit()
         return item(med, None)
-    else:
-        if stock.needs_count:
-            raise HTTPException(409, "Recount after the schedule change")
+    elif isinstance(body, (Refill, Receive)):
         if stock.remaining + body.added > 9999:
             raise HTTPException(422, "Count exceeds limit")
         stock.remaining += body.added
