@@ -4,6 +4,7 @@ BayMax helps an elder remember medicines and keep family informed. Start with fi
 
 | Where to start | What you will do |
 | --- | --- |
+| [Sprint 14](Sprint-14.md) | Find nearby pharmacies offline, filter for listed 24-hour service and review a number before opening the dialer. |
 | [Sprint 13](Sprint-13.md) | Track pill counts, check low supply and record a refill with a linked caregiver. |
 | [Sprint 12](Sprint-12.md) | Choose which vitals a doctor can see, set an access period and stop sharing doses. |
 | [Sprint 11](Sprint-11.md) | Request a correction, replace a flagged submission and review private application history. |

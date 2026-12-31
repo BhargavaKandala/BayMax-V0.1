@@ -4,11 +4,17 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 13](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-13) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 14](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-14) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
+
+## Sprint 14 · Offline pharmacy locator
+
+Open **Find a pharmacy** from the elder home screen, the family dashboard or a low supply warning. Search by name, area or PIN code. **Use my location once** shows pharmacies within 10 km of this device on a numbered distance map. You can filter by listed 24-hour service and phone availability. Review the shop's details before opening the dialer or Google Maps.
+
+[Try the offline walkthrough](docs/wiki/Sprint-14.md) or [see the nearby view](docs/screens/pharmacy-nearby.png). Listings may be incomplete or outdated. Confirm current hours and availability with the shop. The bundled [India directory](mobile/src/data/PHARMACIES.md) uses © OpenStreetMap contributors under ODbL 1.0 with area labels from HOT/HDX and geoBoundaries.
 
 ## Sprint 13 · Pill counts and refill reminders
 
@@ -97,7 +103,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (37.90 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 13. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (35.54 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 14. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.

@@ -69,7 +69,7 @@ try {
     if (-not (Test-Path -LiteralPath $gradle)) { $gradle = "$app\android\gradlew.bat" }
     $options = @(':app:assembleRelease','--console=plain','--max-workers=4',
         '-Pandroid.builder.sdkDownload=false','-PreactNativeArchitectures=arm64-v8a',
-        '-Pexpo.useLegacyPackaging=true','-Dorg.gradle.internal.http.connectionTimeout=120000',
+        '-Pandroid.enableBundleCompression=true','-Pexpo.useLegacyPackaging=true','-Dorg.gradle.internal.http.connectionTimeout=120000',
         '-Dorg.gradle.internal.http.socketTimeout=180000',
         '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8')
     & $gradle @options

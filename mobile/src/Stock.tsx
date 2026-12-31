@@ -7,6 +7,7 @@ import { api, RequestError } from './services/apiClient';
 import { Button, Card, Field, Label, Notice, Row, Sheet } from './ui';
 import { C } from './theme/tokens';
 import { stamp } from './Vitals';
+import { PharmacyFinder } from './Pharmacies';
 
 // Preserve decimal points and other invalid input so "1.5" can never become "15".
 function numberText(value: string) {
@@ -141,6 +142,7 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
   const [error, fail] = useState(false);
   const [conflict, warn] = useState(false);
   const [visible, show] = useState(false);
+  const [finder, locate] = useState(false);
   const [form, edit] = useState<{ med: Medicine; action: Action } | null>(null);
   const [version, refresh] = useState(0);
   useFocusEffect(
@@ -223,13 +225,17 @@ export function MedicineSupply({ elderId, canEdit }: { elderId: string; canEdit:
         </Card>
       )}
       <Button icon={Pill} title={t('stockTitle')} kind="outline" onPress={() => show(true)} />
-      {visible && (
+      {finder && <PharmacyFinder close={() => locate(false)} />}
+      {visible && !finder && (
         <Sheet key={form?.med.id ?? 'list'} title={t('stockTitle')} onClose={close}>
           {form && canEdit ? (
             <Form {...form} save={save} cancel={() => edit(null)} />
           ) : (
             <>
               {conflict && <Notice text={t('stockChanged')} />}
+              {!!alerts.length && (
+                <Button title={t('pharmTitle')} kind="outline" onPress={() => locate(true)} />
+              )}
               {error ? (
                 <>
                   <Notice text={t('onlineRequired')} />

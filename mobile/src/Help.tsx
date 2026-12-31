@@ -1,13 +1,13 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { AppState, Linking, Platform, Pressable, View } from 'react-native';
+import { AppState, Linking, Pressable, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Check, MapPin, Phone, Siren, X } from 'lucide-react-native';
 import { useApp } from './state';
 import { Button, Card, Label, Notice, Row, Sheet } from './ui';
 import { C } from './theme/tokens';
 import { api, RequestError } from './services/apiClient';
+import { onePoint, type Point } from './services/location';
 
-type Point = { latitude: number; longitude: number };
 type Help = {
   id: string;
   expires_at: string;
@@ -63,19 +63,6 @@ function useHelp() {
     }, [user?.id]),
   );
   return { items, replace, offline };
-}
-
-async function onePoint(): Promise<Point> {
-  if (Platform.OS === 'web') {
-    const pos = await new Promise<GeolocationPosition>((ok, fail) =>
-      navigator.geolocation.getCurrentPosition(ok, fail, { timeout: 8000, maximumAge: 0 }),
-    );
-    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-  }
-  const location = await import('expo-location');
-  if (!(await location.requestForegroundPermissionsAsync()).granted) throw Error('permission');
-  const result = await location.getCurrentPositionAsync({ accuracy: location.Accuracy.Balanced });
-  return { latitude: result.coords.latitude, longitude: result.coords.longitude };
 }
 
 export function HelpButton() {

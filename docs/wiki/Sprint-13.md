@@ -29,7 +29,7 @@ Use the [local preview](https://github.com/BhargavaKandala/BayMax-V0.1#try-it-on
 
 A linked caregiver can see the count. Only the elder and caregivers with schedule editing enabled can change it. If another person edits first, check the refreshed numbers and enter the change again if still needed. Removing the link ends access.
 
-The open home screen and family dashboard refresh about every 12 seconds. The [Firebase pilot](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/FIREBASE.md) also supports a private Android reminder when supply enters a more urgent state. Caregiver quiet hours suppress these notifications. The dashboard warning remains available. No pharmacy order or purchase is placed.
+The open home screen and family dashboard refresh about every 12 seconds. The [Firebase pilot](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/FIREBASE.md) also supports a private Android reminder when supply enters a more urgent state. Caregiver quiet hours suppress these notifications. The dashboard warning remains available. When supply is low, select [Find a pharmacy](Sprint-14.md) to search the offline directory. Opening the locator leaves counts and records unchanged. No pharmacy order or purchase is placed.
 
 ## GitHub exercise
 

@@ -10,6 +10,7 @@ import { DoseDetail } from '@/Doses';
 import { AlarmPrompt } from '@/Circle';
 import { HelpButton } from '@/Help';
 import { MedicineSupply } from '@/Stock';
+import { PharmacyButton } from '@/Pharmacies';
 export default function Home() {
   const { user, t, inbox, demo } = useApp();
   useTick();
@@ -94,6 +95,7 @@ export default function Home() {
         onPress={() => router.push('/all-meds')}
       />
       {!demo && !noMeds && <MedicineSupply elderId={user.id} canEdit />}
+      <PharmacyButton />
       {!demo && <Button title={t('vitals')} kind="soft" onPress={() => router.push('/vitals')} />}
       {demo && <AlarmPrompt />}
     </Page>

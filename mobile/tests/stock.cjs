@@ -113,6 +113,9 @@ async function exercise(browser, language, languageName) {
         carer.token,
       );
       const c = await login(carer, 'caretaker');
+      await tap(c, 'pharmTitle');
+      await label(c, t.pharmPrivacy).waitFor();
+      await tap(c, 'done');
       await tap(c, 'stockTitle');
       await total(c, 8);
       await tap(c, 'stockAdd');
@@ -131,6 +134,10 @@ async function exercise(browser, language, languageName) {
       await total(e, 7);
       await label(e, t.stockLow).waitFor();
       await capture(e, 'low');
+      await tap(e, 'pharmTitle');
+      assert.equal(await field(e, 'pharmArea').inputValue(), '');
+      await tap(e, 'done');
+      await total(e, 7);
       await tap(c, 'save');
       await label(c, t.stockChanged).waitFor();
       await total(c, 7);
