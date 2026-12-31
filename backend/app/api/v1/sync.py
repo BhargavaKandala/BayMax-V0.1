@@ -10,7 +10,8 @@ from app.core.auth import Current
 from app.core.config import IST, utcnow
 from app.core.db import DB, is_sqlite, lock_writes
 from app.core.notifications import deliver, enqueue
-from app.models.tables import CareLink, DoseLog, Medication, ScheduleAuditLog, User
+from app.core.stock import changed, supply
+from app.models.tables import CareLink, DoseLog, Medication, MedicineStock, ScheduleAuditLog, User
 from app.schemas.dto import Batch, DoseDTO, MedicationDTO, SyncResponse, Updates
 
 router = APIRouter(tags=["Offline sync"])
@@ -18,12 +19,18 @@ router = APIRouter(tags=["Offline sync"])
 
 async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: BackgroundTasks):
     med = await db.get(Medication, data.id, with_for_update=True)
+    stock = None
     if med:
         if med.elder_id != data.elder_id:
             raise HTTPException(409, "Medicine identifier conflict")
         if med.client_updated_at >= data.client_updated_at:
             return
         action = "UPDATE" if data.is_active else "ARCHIVE"
+        stock = await db.get(MedicineStock, med.id)
+        if stock:
+            previous = supply(med, stock)[0]
+            if not data.is_active or (med.name, med.dosage) != (data.name, data.dosage):
+                stock.needs_count = True
     else:
         med = Medication(
             id=data.id,
@@ -35,6 +42,8 @@ async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: Back
         action = "CREATE" if data.is_active else "ARCHIVE"
     for key, value in data.model_dump(exclude={"id", "elder_id", "created_by", "created_at"}).items():
         setattr(med, key, value)
+    if stock:
+        await changed(db, med, stock, previous, tasks)
     await db.flush()
     db.add(
         ScheduleAuditLog(
@@ -47,7 +56,7 @@ async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: Back
     tasks.add_task(deliver, enqueue(db, med.elder_id, "SCHEDULE_CHANGED", med))
 
 
-async def apply_dose(db: DB, data: DoseDTO):
+async def apply_dose(db: DB, data: DoseDTO, tasks: BackgroundTasks):
     med = await db.get(Medication, data.medication_id, with_for_update=True)
     if not med or med.elder_id != data.elder_id:
         raise HTTPException(409, "Unknown medication")
@@ -71,7 +80,7 @@ async def apply_dose(db: DB, data: DoseDTO):
         & (incoming.snooze_count > DoseLog.snooze_count)
         & (incoming.client_updated_at > utcnow() - timedelta(minutes=10))
     )
-    await db.execute(
+    accepted = await db.scalar(
         stmt.on_conflict_do_update(
             index_elements=[DoseLog.medication_id, DoseLog.scheduled_date, DoseLog.scheduled_time],
             set_={
@@ -81,8 +90,16 @@ async def apply_dose(db: DB, data: DoseDTO):
                 "client_updated_at": incoming.client_updated_at,
             },
             where=(DoseLog.status != "TAKEN") & (newer | (incoming.status == "TAKEN") | offline_snooze),
-        )
+        ).returning(DoseLog.id)
     )
+    # Only a newly accepted TAKEN slot consumes supply. A physical count already
+    # accounts for earlier doses arriving late from an offline phone.
+    if accepted and data.status == "TAKEN":
+        stock = await db.get(MedicineStock, med.id)
+        if stock and not stock.needs_count and data.taken_at > stock.counted_at:
+            previous = supply(med, stock)[0]
+            stock.remaining = max(0, stock.remaining - stock.per_dose)
+            await changed(db, med, stock, previous, tasks)
 
 
 @router.post("/sync/batch")
@@ -125,7 +142,7 @@ async def batch(body: Batch, actor: Current, db: DB, tasks: BackgroundTasks) -> 
             for med in body.medications:
                 await apply_medication(db, actor, med, tasks)
             for dose in body.dose_logs:
-                await apply_dose(db, dose)
+                await apply_dose(db, dose, tasks)
             await db.commit()
         except IntegrityError as exc:
             raise HTTPException(409, "Conflicting sync identifiers") from exc

@@ -74,6 +74,8 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `PATCH /care-links/{link_id}` | Change the caretaker's missed-dose setting and optional quiet hours. |
 | `GET /care-links/caretakers`, `PATCH /care-links/{link_id}/permissions`, `DELETE /care-links/{link_id}` | An elder can review links, limit editing or revoke server access. Revocation also rotates the code. Previously downloaded records may remain on offline devices. |
 | `POST /sync/batch` | Apply a batch atomically and return authorized schedules and recent dose logs. An empty body object pulls updates. |
+| `GET /elders/{elder_id}/stock` | Read the active medicines, optional stock and recent refills for this elder. |
+| `POST /elders/{elder_id}/stock/{medication_id}` | Set a count, add a refill or stop tracking. Requires the elder or a caregiver with schedule editing enabled. |
 | `GET /elders/{elder_id}/today` | Show the current schedule with per-dose status and the percentage of all scheduled doses marked taken. Optional date parameter in YYYY-MM-DD format. |
 | `POST /elders/{elder_id}/nudge` | Request a reminder for a dose on today's schedule. An accepted FCM request returns `NUDGE_SENT`. Pending requests return `NUDGE_QUEUED`. |
 | `GET /alerts` | Return up to 100 recent missed-dose events for current care links. |
@@ -96,6 +98,22 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 - Data-only Android FCM messages contain an opaque event ID. Authenticated retrieval supplies the current details to the intended recipient. The push queue expires nudges and missed alerts after ten minutes and schedule refresh requests after one hour. Failed requests retry once per worker pass. Accepted requests remain available for device acknowledgement without repeated pushes. A stale registration is cleared only if the stored token has not already changed.
 - Both delivery paths recheck the current medicine, schedule, care link and dose before returning an alert or nudge. In local mode the active client polls every four seconds and clears stale notices on the next successful poll. Missed events remain in the caretaker's history after a late confirmation.
 - If an elder is offline, the server can alert before receiving a local confirmation. Alerts indicate an absent log. They do not establish whether someone took a medicine. Confirm status before acting.
+
+### Medicine supply
+
+Migration `0011` adds an optional stock record for each medicine. SQLite creates this table at startup. See [Sprint 13](../docs/wiki/Sprint-13.md) for the user flow. The signed-in elder and currently linked caregivers can read stock. Doctors receive no stock fields. A read-only care link cannot write.
+
+Read the list first. Include the returned medicine’s `schedule_at` and `stock.revision` as `revision` in every write. Send a null revision for an initial count. The following actions also require these fields.
+
+| Action | Other inputs | Effect |
+| --- | --- | --- |
+| `COUNT` | `remaining` (0–9999), `per_dose` (1–99), `alert_days` (3–30, default 7) | Set the physical count, start a new counting period and retain the last ten refills. |
+| `REFILL` | `added` (positive integer, total up to 9999) | Increase the count and record time, amount and total. |
+| `STOP` | None | Delete the stock record and refill history, leaving dose logs and schedule intact. |
+
+All quantities are whole numbers. A stale revision or schedule returns HTTP 409. Read the current record before deciding whether to retry. Editing the name, dosage or archiving pauses counting until a new physical count. Every newly accepted `TAKEN` slot after the last physical count decrements stock in the sync transaction. Duplicate confirmations, older offline entries and snoozes have no effect. Counts never fall below zero.
+
+Coverage is the ceiling of seven times complete doses divided by weekly scheduled doses. Calculations use distinct selected weekdays and all daily reminder times. New or worsening low supply, three-day refill and insufficient supply states enqueue private notices. Only the latest relevant warning remains eligible. Before delivery the API checks the medication, notice identifier, original link and caregiver quiet hours. FCM sends only an opaque ID. A ten-minute delivery window is independent of the in-app warning, which persists while the condition holds. Stock events follow other inbox events so they do not displace urgent alerts.
 
 ### Vitals and doctor consent
 
@@ -121,7 +139,7 @@ Report labels are English. The Windows pilot uses Nirmala for Indian scripts. On
 
 ### Automated registry checks
 
-Apply migration `0010` before starting the API or worker on PostgreSQL. SQLite updates sharing permissions, corrections, registry fields, activity and pilot usage at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+Apply migration `0011` before starting the API or worker on PostgreSQL. SQLite updates sharing permissions, corrections, registry fields, activity and pilot usage at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
 
 | Server configuration | Behavior |
 | --- | --- |

@@ -93,7 +93,7 @@ bridge('@notifee/react-native', {
     },
     cancelAllNotifications: async () => {},
   },
-  AndroidImportance: { HIGH: 4 },
+  AndroidImportance: { HIGH: 4, DEFAULT: 3 },
   AndroidVisibility: { PRIVATE: 0 },
 });
 bridge('../src/db/network', { syncNow: async () => true });
@@ -156,6 +156,11 @@ test('foreground and background FCM retrieve authorized details once, recover an
   assert.equal(displayed[1].id, 'sos/' + id);
   assert.doesNotMatch(displayed[1].body, /Sample|Demo|9190/);
   assert.equal(ack, 2);
+  Object.assign(event, { type: 'STOCK', medication_id: 'private-med' });
+  await foreground({ data: { event_id: id } });
+  assert.equal(displayed[2].id, 'stock/private-med');
+  assert.doesNotMatch(displayed[2].body, /Sample|Demo|9190/);
+  assert.equal(ack, 3);
   await alarms.clearAlarms();
   assert.equal(tokens.at(-1), null);
 });

@@ -15,6 +15,7 @@ from app.models.tables import (
     DoctorActivity,
     DoseLog,
     Medication,
+    MedicineStock,
     PushJob,
     User,
 )
@@ -77,6 +78,28 @@ async def eligible(db: DB, job: PushJob) -> bool:
     if job.expires_at <= utcnow():
         return False
     kind = job.payload["type"]
+    if kind == "STOCK":
+        med = await db.get(Medication, UUID(job.payload["medication_id"]))
+        if not med or not med.is_active or str(med.elder_id) != job.payload["elder_id"]:
+            return False
+        stock = await db.get(MedicineStock, med.id)
+        if not stock or not stock.notice_key or str(stock.notice_key) != job.payload["_notice"]:
+            return False
+        if job.recipient_id == med.elder_id:
+            return True
+        link = await db.scalar(
+            select(CareLink).filter_by(
+                id=UUID(job.payload["_link"]), elder_id=med.elder_id, caretaker_id=job.recipient_id
+            )
+        )
+        if not link:
+            return False
+        start, end = link.quiet_hours_start, link.quiet_hours_end
+        if start is None or end is None:
+            return True
+        now = utcnow().astimezone(IST).time()
+        quiet = start <= now < end if start <= end else now >= start or now < end
+        return not quiet
     if kind == "SOS":
         return bool(
             await db.scalar(
@@ -188,8 +211,12 @@ async def deliver(job_id: UUID) -> bool:
 async def drain():
     async with Session() as db, db.begin():
         await db.execute(delete(PushJob).where(PushJob.expires_at <= utcnow()))
-        await db.execute(delete(AlertHistory).where(AlertHistory.created_at < utcnow() - HISTORY_WINDOW))
-        await db.execute(delete(DoctorActivity).where(DoctorActivity.created_at < utcnow() - HISTORY_WINDOW))
+        await db.execute(
+            delete(AlertHistory).where(AlertHistory.created_at < utcnow() - HISTORY_WINDOW)
+        )
+        await db.execute(
+            delete(DoctorActivity).where(DoctorActivity.created_at < utcnow() - HISTORY_WINDOW)
+        )
         ids = (
             await db.scalars(
                 select(PushJob.id)

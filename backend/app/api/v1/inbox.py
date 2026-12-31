@@ -37,7 +37,9 @@ async def pending(actor: Current, db: DB):
     jobs = await db.scalars(
         select(PushJob)
         .where(PushJob.recipient_id == actor.id, PushJob.expires_at > utcnow())
-        .order_by(PushJob.expires_at)
+        # Supply also has a persistent banner. Keep the first 25 slots available
+        # to urgent alerts and schedule changes before returning refill notices.
+        .order_by(PushJob.payload["type"].as_string() == "STOCK", PushJob.expires_at)
     )
     events = []
     for job in jobs:

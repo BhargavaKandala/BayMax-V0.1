@@ -181,6 +181,21 @@ class Medication(Base):
     created_at: Mapped[datetime] = created()
 
 
+class MedicineStock(Base):
+    __tablename__ = "medicine_stock"
+    medication_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("medications.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision: Mapped[UUID]
+    counted_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    remaining: Mapped[int]
+    per_dose: Mapped[int]
+    alert_days: Mapped[int]
+    needs_count: Mapped[bool]
+    refills: Mapped[list[dict]] = mapped_column(json_column)
+    notice_key: Mapped[UUID | None]
+
+
 class DoseLog(Base):
     __tablename__ = "dose_logs"
     __table_args__ = (

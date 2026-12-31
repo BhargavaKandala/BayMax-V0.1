@@ -4,6 +4,7 @@ BayMax helps an elder remember medicines and keep family informed. Start with fi
 
 | Where to start | What you will do |
 | --- | --- |
+| [Sprint 13](Sprint-13.md) | Track pill counts, check low supply and record a refill with a linked caregiver. |
 | [Sprint 12](Sprint-12.md) | Choose which vitals a doctor can see, set an access period and stop sharing doses. |
 | [Sprint 11](Sprint-11.md) | Request a correction, replace a flagged submission and review private application history. |
 | [Sprint 10](Sprint-10.md) | Correct a doctor application, withdraw it or check DocTrace pilot usage. |

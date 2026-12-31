@@ -269,6 +269,28 @@ async function present(data: Notice): Promise<boolean> {
         id: 'med/' + slotKey(med, day, hhmm),
       }),
     );
+  } else if (data.type === 'STOCK') {
+    const supplyChannel = 'medicine-supply';
+    await notifee.createChannel({
+      id: supplyChannel,
+      name: tr(lang, 'stockTitle'),
+      importance: AndroidImportance.DEFAULT,
+      visibility: AndroidVisibility.PRIVATE,
+    });
+    if (currentProfile()?.id !== profile.id) return false;
+    await notifee.displayNotification({
+      id: 'stock/' + data.medication_id,
+      title: tr(lang, 'stockTitle'),
+      body: tr(lang, 'stockNotice'),
+      data: { recipient: profile.id },
+      android: {
+        channelId: supplyChannel,
+        importance: AndroidImportance.DEFAULT,
+        visibility: AndroidVisibility.PRIVATE,
+        pressAction,
+        timeoutAfter: Math.max(1000, Date.parse(data.expires_at) - Date.now()),
+      },
+    });
   } else if (data.type === 'SOS' && profile.role === 'CARETAKER') {
     await channel(lang);
     if (currentProfile()?.id !== profile.id) return false;

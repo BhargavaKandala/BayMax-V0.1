@@ -4,7 +4,11 @@ Use synthetic profiles for all development and device checks.
 
 ## Local build results
 
-All 81 shared API tests passed on both SQLite and PostgreSQL 16.16. Five additional PostgreSQL tests passed for simultaneous care links, duplicate writes, overlapping worker runs, concurrent first dashboard reads, contention for the final DocTrace attempt and competing approval and correction decisions. The PostgreSQL check upgraded a new database through revision 0010, reversed the migrations and reapplied them. All 31 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+All 87 shared API tests passed on both SQLite and PostgreSQL 16.16. Six additional PostgreSQL tests passed for simultaneous care links, duplicate writes, overlapping worker runs, concurrent first dashboard reads, contention for the final DocTrace attempt, competing approval and correction decisions, and concurrent refills. The PostgreSQL check upgraded a new database through revision 0011, reversed the migrations and reapplied them. All 31 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+
+Sprint 13 covered pill counts on multiple medicines, custom thresholds, replayed dose slots, snoozes, late sync, insufficient stock, refills and recounts. Tests checked quiet hours, revoked links, read-only access, archived medicines, a dosage change and the priority of SOS over stock alerts. Two simultaneous PostgreSQL refill submissions with the same revision produced one save and one conflict.
+
+Run `node mobile/tests/stock.cjs` with Chrome and the preview running. All six languages passed at 360 pixels. The two-account test recorded a fictional dose, rejected a stale caregiver edit and confirmed that the [low supply warning](docs/screens/pill-counts.png) cleared after a [refill](docs/screens/refill-history.png). The family browser regression also passed offline reload, dose sync, SOS and revocation. The local Firebase emulator verified the opaque alert ID, recipient checks and removal of a superseded alert with the network send simulated. Physical Android delivery remains untested.
 
 Sprint 12 checked selected vital types, 24-hour, 3-day and 7-day expiry, shorter credential validity, replacement, invalid choices, and stopping dose sharing without removing access to vitals or PDFs. A withdrawal during PDF rendering blocked the file and produced no PDF event. A repeated SQLite upgrade preserved an existing grant. Rolling back closed a restricted grant and upgrading again kept it closed.
 
@@ -42,7 +46,7 @@ Chrome checked the history and callback screens at 360 × 740 in all six languag
 
 The [no-cost Firebase check](FIREBASE.md#local-verification-without-sms) signed in two fictional users through the Auth emulator and rejected incorrect codes, a mismatched number, a disabled account, a demo code and mixed proof. The two profiles linked and exchanged an SOS. The test intercepted the SDK send and verified a single message with an opaque event ID, recipient-only retrieval and separate display and human acknowledgements. Simulated Android interfaces covered automatic and manual sign-in, token refresh and stale tokens.
 
-The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,539,223 bytes. Its SHA-256 is `373A7B8BF3C8A80A6AE0DB94C96EEB5D801016D67A89D5FC6C33C33F30F735BE`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics, PDF export, access history, consent preview, correction requests, application history and selected vital permissions. Neither requests Bluetooth scan or advertising privileges.
+The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 39,555,607 bytes. Its SHA-256 is `2AF6E9D7438A48ED2E1F8A17AFA7C92A64831430F115E9D74D87A6FA06CE81FB`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics, PDF export, access history, consent preview, correction requests, application history, selected vital permissions and pill counts. Neither requests Bluetooth scan or advertising privileges.
 
 The [Firebase pilot](FIREBASE.md) has phone sign-in enabled for India. Google accepted the pilot's Auth lookup and FCM validation requests through HTTP v1 and the Admin SDK. The private API rejected a demo code and an invalid token. No real SMS or external notification was sent.
 
@@ -60,12 +64,12 @@ TypeScript, Python lint, the web export and Gradle's Android release build succe
 
 | Check | Verified result |
 | --- | --- |
-| File | `BayMax-Stage1-arm64.apk`, 37,881,970 bytes, below 40 MB |
+| File | `BayMax-Stage1-arm64.apk`, 37,899,618 bytes, below 40 MB |
 | Application | `in.medsociete.companion`, version 0.1.0, ARM64 only, target SDK 36 |
 | Signing | APK Signature Scheme v2 verified with one development signer |
 | Contents | Hermes bundle, local demo, test endpoint, chime audio, offline speech filter and volume handling |
 | Permissions | Notification, exact alarm and boot permissions present. Camera, microphone, overlay, external storage, direct calls and direct SMS permissions absent. |
-| SHA-256 | `E6C2690AC3C9DB9D658997AFEDE1FA626739C0E4C51A0F8DE8B92BD0812FF13E` |
+| SHA-256 | `4827EB70ADF501AEEEC202884DA2BE92379884ED70E9C95BDE4E091B142230E6` |
 
 Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A new build may have a different hash. The package has a development signing key, a fixed test code and a local HTTP endpoint. It is for testing with fictional data only.
 

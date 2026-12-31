@@ -5,7 +5,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 HOST = "127.0.0.1:9099"
 PROJECT = "demo-medsociete"
@@ -108,6 +108,53 @@ async def family_alert(api, elder, invite, carer, send):
     assert report["adherence_pct"] is None and "phone_number" not in summary.text
     send.assert_called_once()
     print("Passed caregiver history, permissions, callbacks and weekly report checks.")
+
+
+async def stock_alert(api, elder, owner, carer, send):
+    from app.core.config import utcnow
+
+    med = dict(
+        id=str(uuid4()),
+        elder_id=owner,
+        name="Fictional inventory",
+        dosage="Sample",
+        reminder_times=["10:00"],
+        client_updated_at=utcnow().isoformat(),
+    )
+    response = await api.post("sync/batch", headers=elder, json={"medications": [med]})
+    response.raise_for_status()
+    path = f"elders/{owner}/stock"
+    [row] = (await api.get(path, headers=carer)).json()["items"]
+    url = path + "/" + med["id"]
+    send.reset_mock()
+    saved = await api.post(
+        url,
+        headers=elder,
+        json=dict(
+            action="COUNT", remaining=3, per_dose=1, schedule_at=row["schedule_at"], revision=None
+        ),
+    )
+    assert saved.json()["stock"]["level"] == "REFILL"
+    send.assert_called_once()
+    message = send.call_args.args[0]
+    event = str(UUID(message.data["event_id"]))
+    assert message.data == {"event_id": event} and message.notification is None
+    notice = "inbox/" + event
+    assert (await api.get(notice, headers=elder)).status_code == 404
+    assert (await api.get(notice, headers=carer)).json()["type"] == "STOCK"
+    result = await api.post(
+        url,
+        headers=carer,
+        json=dict(
+            action="REFILL",
+            added=10,
+            revision=saved.json()["stock"]["revision"],
+            schedule_at=row["schedule_at"],
+        ),
+    )
+    assert result.json()["stock"]["remaining"] == 13
+    assert (await api.get(notice, headers=carer)).status_code == 404
+    print("Passed private stock alert, caregiver refill and stale alert suppression.")
 
 
 async def doctor_access(api, elder, phone, token):
@@ -242,6 +289,7 @@ async def check():
                 await family_alert(api, elder, user["invite_code"], carer, send)
                 await doctor_access(api, elder, other, family["idToken"])
                 send.assert_called_once()
+                await stock_alert(api, elder, user["id"], carer, send)
                 await reject_invalid(api, login, other, result["localId"], auth)
                 print("Passed two emulator phone logins, invalid proofs and disabled account checks.")
                 print(
