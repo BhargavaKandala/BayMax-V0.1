@@ -34,6 +34,10 @@ async def create_local_tables():
                     await conn.execute(
                         text("ALTER TABLE medicine_stock ADD COLUMN plans JSON NOT NULL DEFAULT '[]'")
                     )
+                if not any(c["name"] == "quotes" for c in cols):
+                    await conn.execute(
+                        text("ALTER TABLE medicine_stock ADD COLUMN quotes JSON NOT NULL DEFAULT '[]'")
+                    )
             if "doctor_credentials" in existing:
                 cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("doctor_credentials"))
                 known = {c["name"] for c in cols}

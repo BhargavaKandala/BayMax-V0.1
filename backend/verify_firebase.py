@@ -157,8 +157,27 @@ async def stock_alert(api, elder, owner, carer, send):
     from app.api.v1.stock import pharmacies
 
     stock = result.json()["stock"]
+    for i, shop in enumerate(sorted(pharmacies())[:3]):
+        response = await api.post(
+            url,
+            headers=carer,
+            json=dict(
+                action="QUOTE",
+                product="PRESCRIBED",
+                quantity=10,
+                paise=2000 + i,
+                pharmacy_id=shop,
+                schedule_at=row["schedule_at"],
+                revision=stock["revision"],
+            ),
+        )
+        response.raise_for_status()
+        stock = response.json()["stock"]
+    [row] = (await api.get(path, headers=elder)).json()["items"]
+    best = row["stock"]["quotes"][0]
+    assert best["lowest"] and best["paise"] == 2000
     for actor, action, data in [
-        (elder, "PLAN", dict(pharmacy_id=min(pharmacies()), quantity=10)),
+        (elder, "PLAN", dict(pharmacy_id=best["pharmacy_id"], quantity=10, quote_id=best["id"])),
         (carer, "PLACED", {}),
         (elder, "RECEIVE", dict(added=8)),
     ]:
@@ -176,7 +195,9 @@ async def stock_alert(api, elder, owner, carer, send):
         assert stock["remaining"] == (21 if action == "RECEIVE" else 13)
     assert stock["plans"][0]["status"] == "RECEIVED"
     send.assert_called_once()
-    print("Passed private stock alert, shared refill plan, receipt and stale alert suppression.")
+    print(
+        "Passed private stock alert, shared prices, refill plan, receipt and stale alert suppression."
+    )
 
 
 async def doctor_access(api, elder, phone, token):

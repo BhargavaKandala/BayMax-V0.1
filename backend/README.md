@@ -75,7 +75,7 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /care-links/caretakers`, `PATCH /care-links/{link_id}/permissions`, `DELETE /care-links/{link_id}` | An elder can review links, limit editing or revoke server access. Revocation also rotates the code. Previously downloaded records may remain on offline devices. |
 | `POST /sync/batch` | Apply a batch atomically and return authorized schedules and recent dose logs. An empty body object pulls updates. |
 | `GET /elders/{elder_id}/stock` | Read the active medicines, optional stock and recent refills for this elder. |
-| `POST /elders/{elder_id}/stock/{medication_id}` | Set a count, manage a shared refill plan, record a receipt or stop tracking. Requires the elder or a caregiver with schedule editing enabled. |
+| `POST /elders/{elder_id}/stock/{medication_id}` | Set a count, compare pharmacy quotes, manage a shared refill plan, record a receipt or stop tracking. Requires the elder or a caregiver with schedule editing enabled. |
 | `GET /elders/{elder_id}/today` | Show the current schedule with per-dose status and the percentage of all scheduled doses marked taken. Optional date parameter in YYYY-MM-DD format. |
 | `POST /elders/{elder_id}/nudge` | Request a reminder for a dose on today's schedule. An accepted FCM request returns `NUDGE_SENT`. Pending requests return `NUDGE_QUEUED`. |
 | `GET /alerts` | Return up to 100 recent missed-dose events for current care links. |
@@ -105,18 +105,24 @@ Migration `0011` adds an optional stock record for each medicine. SQLite creates
 
 Migration `0012` adds the last ten shared plans per counted medicine. Existing counts start with an empty `plans` list. SQLite updates existing preview databases at startup. Deploy the same `mobile/src/data/pharmacies.json` snapshot with the repository and restart the API after refreshing it. New plans require a valid listing in that file. If it is missing, a new plan returns 503. Existing plans can still be closed. No partner request is made.
 
+Migration `0013` adds `quotes` with an empty list for existing stock. Quote edits use the same permissions, medicine lock and revision as other stock writes. An open refill plan permits price updates. A price edit leaves the plan, pill count and alert level unchanged. Renaming, changing dosage or archiving clears quotes. Doctors receive no price fields.
+
 Read the list first. Include the returned medicine’s `schedule_at` and `stock.revision` as `revision` in every write. Send a null revision for an initial count. The following actions also require these fields.
 
 | Action | Other inputs | Effect |
 | --- | --- | --- |
 | `COUNT` | `remaining` (0–9999), `per_dose` (1–99), `alert_days` (3–30, default 7) | Set the physical count, start a new counting period and retain the last ten refills. |
 | `REFILL` | `added` (positive integer, total up to 9999) | Increase the count and record time, amount and total. |
-| `PLAN` | `pharmacy_id` (directory feature ID), `quantity` (1–9999) | Start one `PLANNED` refill. Repeat by submitting a new plan with the previous fields. |
+| `QUOTE` | `pharmacy_id`, `quantity` (1–9999 pills), `paise` (1–99999999), `product` | Save or replace a pack quote. Use `PRESCRIBED` for the same medicine or `GENERIC` with `generic_name` (1–80 characters) for a separate option. |
+| `REMOVE_QUOTE` | `quote_id` | Remove one quote from the shared list. |
+| `PLAN` | `pharmacy_id` (directory feature ID), `quantity` (1–9999), optional `quote_id` | Start one `PLANNED` refill. With a quote, the listing and pack size must match today's prescribed product. Repeat by submitting a new plan with the previous fields. |
 | `PLACED` | `plan_id` | Record that the family placed the order externally. |
 | `READY` | `plan_id` | Optionally record that a placed order is ready. |
 | `RECEIVE` | `plan_id`, `added` (1–9999, resulting total up to 9999) | Close a placed or ready plan as `RECEIVED` and record the actual quantity once in refill history. |
 | `CANCEL` | `plan_id` | Close an open plan as `CANCELLED` without changing stock or contacting a shop. |
-| `STOP` | None | Delete the stock record, refill history and plans, leaving dose logs and schedule intact. |
+| `STOP` | None | Delete the stock record, refill history, plans and quotes, leaving dose logs and schedule intact. |
+
+The [comparison screen](../docs/wiki/Sprint-16.md) uses up to 12 quotes per medicine. One quote per shop and product is retained. Matching generic labels ignore case and repeated spaces. Saving a replacement issues a new ID and stamps the server time and actor role. The server recalculates `today` on each read using Asia/Kolkata and checks it again before planning. `lowest` includes exact ties among two or more current prescribed quotes, using pack paise divided by pills as a rational number. Old quotes and generic options never qualify. The server accepts no client timestamp or ranking.
 
 Each plan has a UUID, pharmacy ID, requested quantity, current status, optional received amount and events with server time and actor role. An open plan blocks `COUNT`, `REFILL`, `STOP` and a second `PLAN`. Doses still change the stock revision. A name or dosage change or archival clears plans to prevent repeating a previous prescription. See [Sprint 15](../docs/wiki/Sprint-15.md).
 
@@ -148,7 +154,7 @@ Report labels are English. The Windows pilot uses Nirmala for Indian scripts. On
 
 ### Automated registry checks
 
-Apply migration `0012` before starting the API or worker on PostgreSQL. SQLite updates sharing permissions, corrections, registry fields, activity and pilot usage at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+Apply migration `0013` before starting the API or worker on PostgreSQL. SQLite updates sharing permissions, corrections, registry fields, activity and pilot usage at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
 
 | Server configuration | Behavior |
 | --- | --- |

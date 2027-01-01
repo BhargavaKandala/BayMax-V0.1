@@ -89,7 +89,7 @@ async function exercise(browser, language, languageName) {
   async function capture(page, name) {
     if (!process.env.MS_SCREENSHOTS || language !== 'en-IN') return;
     await page.setViewportSize({ width: 420, height: 1060 });
-    await page.screenshot({ path: 'tmp/s15-' + name + '.png', animations: 'disabled' });
+    await page.screenshot({ path: 'tmp/s16-' + name + '.png', animations: 'disabled' });
     await page.setViewportSize({ width: 360, height: 760 });
   }
   try {
@@ -230,6 +230,81 @@ async function exercise(browser, language, languageName) {
       ['PLAN', 'PLACED', 'READY', 'RECEIVE', 'PLAN', 'CANCEL'],
     );
     assert.deepEqual(outside, []);
+    await tap(e, 'priceTitle');
+    await label(e, t.priceEmpty).waitFor();
+    const countShops = (n) => label(e, t.priceCount.replace('{n}', String(n))).waitFor();
+    async function addPrice(name, units, value, option = false) {
+      await tap(e, 'priceAdd');
+      await tap(e, 'pharmTitle');
+      await field(e, 'pharmArea').fill(name + ' Indore');
+      await tap(e, 'pharmSearch');
+      await tap(e, 'planSelect');
+      if (option) {
+        await tap(e, 'priceGeneric');
+        await field(e, 'priceName').fill('Fictional option');
+      }
+      await field(e, 'priceUnits').fill(units);
+      await field(e, 'priceAmount').fill('1.222');
+      assert.ok(await e.getByRole('button', { name: t.priceSave, exact: true }).last().isDisabled());
+      await field(e, 'priceAmount').fill(value);
+      await tap(e, 'priceSave');
+      await label(e, t.priceAdd).waitFor();
+      assert.equal(updates.at(-1).action, 'QUOTE');
+      assert.ok(!('latitude' in updates.at(-1)) && !('phone' in updates.at(-1)));
+    }
+    await addPrice('Vardhman Medicare', '15', '75');
+    await countShops(1);
+    assert.equal(await label(e, t.priceLow).count(), 0);
+    await addPrice('Medicine Corner', '20', language === 'te-IN' ? '౯౨.౦౦' : '92.00');
+    await addPrice('Yatika Medical Store', '10', '48');
+    await countShops(3);
+    await label(e, '₹4.60 ' + t.priceEach).waitFor();
+    assert.equal(await label(e, t.priceLow).count(), 1);
+    await narrow(e);
+    await capture(e, 'prices');
+    await addPrice('Medicine Corner', '10', '20', true);
+    await countShops(3);
+    await label(e, 'Fictional option').click();
+    await label(e, t.priceCaution).waitFor();
+    assert.equal(await label(e, t.pricePlan).count(), 0);
+    await tap(e, 'remove');
+    await label(e, t.priceDelete).waitFor();
+    await tap(e, 'remove');
+    await label(e, t.priceAdd).waitFor();
+    assert.equal(await label(e, 'Fictional option').count(), 0);
+    await label(e, 'Vardhman Medicare').click();
+    await tap(e, 'priceUpdate');
+    assert.equal(await field(e, 'priceAmount').inputValue(), '');
+    await field(e, 'priceAmount').fill('80.25');
+    await tap(e, 'priceSave');
+    await countShops(3);
+    assert.equal(updates.at(-1).paise, 8025);
+    const buyer = partner || e;
+    if (partner) {
+      await tap(e, 'done');
+      await tap(partner, 'priceTitle');
+      await label(partner, t.priceCount.replace('{n}', '3')).waitFor();
+    }
+    await tap(buyer, 'priceLow');
+    await label(buyer, 'Medicine Corner').waitFor();
+    await label(buyer, t.pricePlan).waitFor();
+    await narrow(buyer);
+    await capture(buyer, 'price-detail');
+    await tap(buyer, 'pricePlan');
+    await label(buyer, t.planPlanned + ' · ' + t.planPills.replace('{n}', '20')).waitFor();
+    assert.ok(updates.at(-1).quote_id);
+    await tap(buyer, 'planCancel');
+    await label(buyer, t.planCancelHint).waitFor();
+    await tap(buyer, 'planCancel');
+    await label(buyer, t.planNew).waitFor();
+    await tap(buyer, 'done');
+    await total(buyer, 13);
+    if (partner) {
+      await tap(e, 'done');
+      await tap(e, 'stockTitle');
+      await total(e, 13);
+    }
+    assert.deepEqual(outside, []);
     await tap(e, 'stockStop');
     await label(e, t.stockDelete).waitFor();
     await tap(e, 'cancel');
@@ -238,7 +313,10 @@ async function exercise(browser, language, languageName) {
     await tap(e, 'stockStop');
     await label(e, t.stockStart).waitFor();
     assert.deepEqual(errors, []);
-    console.log(language, 'counts, pharmacy plans, receipt, repeat and cancellation passed');
+    console.log(
+      language,
+      'stock, receipt, 3 prices, generic option, edit, removal and quoted refill passed',
+    );
   } finally {
     for (const page of pages) await page.context().close();
   }

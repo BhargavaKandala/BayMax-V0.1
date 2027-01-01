@@ -2,6 +2,8 @@
 
 When two people look after the same medicine, either can see whether someone has already arranged a refill. BayMax records what the family reports. **Arrange the order directly with the pharmacy.** Saving, repeating or cancelling a plan has no effect on an outside order.
 
+To compare quotes before you plan, open [Compare prices](Sprint-16.md). A current quote for the same medicine can start a plan for one pack.
+
 ## Try a partial delivery
 
 Use two online test accounts, an elder and a linked caregiver with permission to edit the schedule. Use fictional medicines. Skip calls, maps and real orders in this exercise.

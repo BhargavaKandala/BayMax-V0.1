@@ -194,6 +194,7 @@ class MedicineStock(Base):
     needs_count: Mapped[bool]
     refills: Mapped[list[dict]] = mapped_column(json_column)
     plans: Mapped[list[dict]] = mapped_column(json_column, server_default="[]")
+    quotes: Mapped[list[dict]] = mapped_column(json_column, server_default="[]")
     notice_key: Mapped[UUID | None]
 
 

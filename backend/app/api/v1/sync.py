@@ -33,6 +33,7 @@ async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: Back
                 stock.needs_count = True
                 # Never carry a pharmacy order or repeat shortcut to another prescription.
                 stock.plans = []
+                stock.quotes = []
     else:
         med = Medication(
             id=data.id,

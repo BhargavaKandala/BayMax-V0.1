@@ -7,12 +7,13 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, model_validator
 from sqlalchemy import select
 
 from app.core.auth import Current, check_access
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
+from app.core.prices import check_selection, compare, record_quote, remove_quote
 from app.core.stock import changed, supply
 from app.models.tables import CareLink, Medication, MedicineStock, User
 from app.schemas.dto import Payload
@@ -41,10 +42,34 @@ class Stop(Edit):
     action: Literal["STOP"]
 
 
-class Plan(Edit):
-    action: Literal["PLAN"]
+class Pack(Edit):
     pharmacy_id: str = Field(pattern=r"^[nwr][1-9][0-9]{0,14}$")
     quantity: int = Field(strict=True, ge=1, le=9999)
+
+
+class Plan(Pack):
+    action: Literal["PLAN"]
+    quote_id: UUID | None = None
+
+
+class Quote(Pack):
+    action: Literal["QUOTE"]
+    product: Literal["PRESCRIBED", "GENERIC"]
+    generic_name: str | None = Field(
+        default=None, min_length=1, max_length=80, pattern=r"^[^\p{Cc}\p{Cf}]+$"
+    )
+    paise: int = Field(strict=True, ge=1, le=99999999)
+
+    @model_validator(mode="after")
+    def check_name(self):
+        if (self.product == "GENERIC") != bool(self.generic_name):
+            raise ValueError("Only generic quotes need a separate product name")
+        return self
+
+
+class RemoveQuote(Edit):
+    action: Literal["REMOVE_QUOTE"]
+    quote_id: UUID
 
 
 class Progress(Edit):
@@ -82,8 +107,8 @@ def update_plan(stock, body, role):
     if isinstance(body, Plan):
         if active:
             raise HTTPException(409, "Refill already in progress")
-        if body.pharmacy_id not in pharmacies():
-            raise HTTPException(422, "Unknown pharmacy")
+        if body.quote_id:
+            check_selection(stock, body)
         plan = dict(id=str(uuid4()), pharmacy_id=body.pharmacy_id, quantity=body.quantity, events=[])
         status = "PLANNED"
         history = stock.plans[:9]
@@ -121,6 +146,7 @@ def item(med, stock):
             counted_at=stock.counted_at,
             refills=stock.refills,
             plans=stock.plans,
+            quotes=compare(stock.quotes),
             level=level,
             days=days,
         )
@@ -143,7 +169,10 @@ async def inventory(elder_id: UUID, actor: Current, db: DB):
 async def update_stock(
     elder_id: UUID,
     medication_id: UUID,
-    body: Annotated[Count | Refill | Stop | Plan | Progress | Receive, Field(discriminator="action")],
+    body: Annotated[
+        Count | Refill | Stop | Plan | Progress | Receive | Quote | RemoveQuote,
+        Field(discriminator="action"),
+    ],
     actor: Current,
     db: DB,
     tasks: BackgroundTasks,
@@ -174,10 +203,17 @@ async def update_stock(
     if stock:
         if stock.needs_count and not isinstance(body, (Count, Stop)):
             raise HTTPException(409, "Recount after the schedule change")
-        update_plan(stock, body, actor.role)
+        if isinstance(body, Pack) and body.pharmacy_id not in pharmacies():
+            raise HTTPException(422, "Unknown pharmacy")
+        if isinstance(body, Quote):
+            record_quote(stock, body, actor.role)
+        elif isinstance(body, RemoveQuote):
+            remove_quote(stock, body.quote_id)
+        else:
+            update_plan(stock, body, actor.role)
     if isinstance(body, Count):
         if not stock:
-            stock = MedicineStock(medication_id=med.id, refills=[], plans=[])
+            stock = MedicineStock(medication_id=med.id, refills=[], plans=[], quotes=[])
             db.add(stock)
         stock.remaining = body.remaining
         stock.per_dose = body.per_dose
