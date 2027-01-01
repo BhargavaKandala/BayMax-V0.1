@@ -10,6 +10,7 @@ from app.core.auth import Current
 from app.core.config import IST, utcnow
 from app.core.db import DB, is_sqlite, lock_writes
 from app.core.notifications import deliver, enqueue
+from app.core.schedule import updated_starts
 from app.core.stock import changed, supply
 from app.models.tables import CareLink, DoseLog, Medication, MedicineStock, ScheduleAuditLog, User
 from app.schemas.dto import Batch, DoseDTO, MedicationDTO, SyncResponse, Updates
@@ -26,6 +27,7 @@ async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: Back
         if med.client_updated_at >= data.client_updated_at:
             return
         action = "UPDATE" if data.is_active else "ARCHIVE"
+        med.slot_starts = updated_starts(med, data)
         stock = await db.get(MedicineStock, med.id)
         if stock:
             previous = supply(med, stock)[0]
@@ -39,11 +41,14 @@ async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: Back
             id=data.id,
             elder_id=data.elder_id,
             created_by=actor.id,
+            slot_starts=updated_starts(None, data),
             created_at=data.created_at or data.client_updated_at,
         )
         db.add(med)
         action = "CREATE" if data.is_active else "ARCHIVE"
-    for key, value in data.model_dump(exclude={"id", "elder_id", "created_by", "created_at"}).items():
+    for key, value in data.model_dump(
+        exclude={"id", "elder_id", "created_by", "created_at", "slot_starts"}
+    ).items():
         setattr(med, key, value)
     if stock:
         await changed(db, med, stock, previous, tasks)

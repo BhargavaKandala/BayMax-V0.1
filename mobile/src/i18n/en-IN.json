@@ -434,5 +434,21 @@
   "priceDelete": "Remove this price for everyone in the care circle?",
   "pricePlan": "Plan one pack",
   "priceUpdate": "Update price",
-  "priceFull": "Limit of 12 quotes. Remove an old one to add another."
+  "priceFull": "Limit of 12 quotes. Remove an old one to add another.",
+  "scheduleHistory": "Schedule history",
+  "scheduleHint": "Synced changes, newest first. Caregivers see changes since joining. Times show when BayMax received each change.",
+  "scheduleNone": "No synced changes yet.",
+  "scheduleAdded": "Medicine added",
+  "scheduleEdited": "Schedule edited",
+  "scheduleArchived": "Medicine archived",
+  "scheduleBefore": "Before",
+  "scheduleAfter": "New schedule",
+  "scheduleOlder": "Older changes",
+  "scheduleNewer": "Newer changes",
+  "scheduleReview": "Review schedule",
+  "scheduleNext": "Next reminder · {at}",
+  "scheduleOverlap": "Other reminders at the same time",
+  "scheduleReset": "Changing the name or dose clears saved refill plans and prices. Count pills again and check any orders with the pharmacy.",
+  "scheduleConfirm": "Confirm schedule",
+  "scheduleArchiveHint": "Archiving stops reminders and clears refill plans and prices. Recorded doses and change history remain. Contact the pharmacy separately about any order."
 }

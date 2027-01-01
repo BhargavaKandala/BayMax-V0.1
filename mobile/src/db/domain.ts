@@ -19,6 +19,7 @@ export type MedInput = {
 
 export type Medication = Required<MedInput> & {
   is_active: boolean;
+  slot_starts?: Record<string, number>;
   client_updated_at: string;
   created_at: string;
 };
@@ -75,13 +76,36 @@ export function logKey(log: DoseLog): string {
   return slotKey(log.medication_id, log.scheduled_date, log.scheduled_time);
 }
 
+export function scheduledDays(med: Pick<MedInput, 'frequency_type' | 'days_of_week'>) {
+  return med.frequency_type === 'DAILY' ? [0, 1, 2, 3, 4, 5, 6] : med.days_of_week;
+}
+
+// Mirror the API for offline edits. A newly added time must not invent a missed dose.
+export function updatedStarts(previous: Medication | undefined, edit: MedInput, updated: string) {
+  const starts: Record<string, number> = {};
+  if (!previous) return starts;
+  for (const day of scheduledDays(edit)) {
+    for (const time of edit.reminder_times) {
+      const key = day + '/' + time;
+      if (!scheduledDays(previous).includes(day) || !previous.reminder_times.includes(time)) {
+        starts[key] = Math.floor(Date.parse(updated) / 60000);
+      } else if (previous.slot_starts?.[key] !== undefined) starts[key] = previous.slot_starts[key];
+    }
+  }
+  return starts;
+}
+
 export function includesSlot(med: Medication, day: string, hhmm: string): boolean {
   const weekday = new Date(day + 'T00:00:00Z').getUTCDay();
   return (
     med.is_active &&
     med.reminder_times.includes(hhmm) &&
     (med.frequency_type === 'DAILY' || med.days_of_week.includes(weekday)) &&
-    timestamp(day, hhmm) >= Math.floor(Date.parse(med.created_at) / 60_000) * 60_000
+    timestamp(day, hhmm) / 60000 >=
+      Math.max(
+        Math.floor(Date.parse(med.created_at) / 60000),
+        med.slot_starts?.[weekday + '/' + hhmm] ?? 0,
+      )
   );
 }
 

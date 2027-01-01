@@ -89,7 +89,7 @@ async function exercise(browser, language, languageName) {
   async function capture(page, name) {
     if (!process.env.MS_SCREENSHOTS || language !== 'en-IN') return;
     await page.setViewportSize({ width: 420, height: 1060 });
-    await page.screenshot({ path: 'tmp/s16-' + name + '.png', animations: 'disabled' });
+    await page.screenshot({ path: 'tmp/s17-' + name + '.png', animations: 'disabled' });
     await page.setViewportSize({ width: 360, height: 760 });
   }
   try {
@@ -312,10 +312,65 @@ async function exercise(browser, language, languageName) {
     await tap(e, 'stockStop');
     await tap(e, 'stockStop');
     await label(e, t.stockStart).waitFor();
+    await tap(e, 'done');
+    await tap(e, 'schedule');
+    await tap(e, 'manage');
+    await tap(e, 'addMed');
+    await field(e, 'medName').fill('Sample overlap');
+    await field(e, 'dosage').fill('Sample dose');
+    await tap(e, 'chooseFood');
+    await tap(e, 'ANYTIME');
+    await e
+      .getByLabel(t.times + ' 1', { exact: true })
+      .last()
+      .fill(time);
+    await tap(e, 'saveMed');
+    await label(e, t.scheduleOverlap).waitFor();
+    await narrow(e);
+    await capture(e, 'overlap');
+    await tap(e, 'back');
+    await tap(e, 'cancel');
+    await label(e, med.name).click();
+    await field(e, 'dosage').fill('Updated sample');
+    await tap(e, 'saveMed');
+    await label(e, t.scheduleReset).waitFor();
+    await narrow(e);
+    await capture(e, 'review');
+    const waitSync = () =>
+      e.waitForResponse(
+        (r) =>
+          r.url().endsWith('/sync/batch') &&
+          r
+            .request()
+            .postDataJSON()
+            ?.medications?.some((m) => m.id === med.id),
+      );
+    const change = waitSync();
+    await tap(e, 'scheduleConfirm');
+    assert.ok((await change).ok());
+    await label(e, med.name).click();
+    await tap(e, 'archive');
+    await label(e, t.scheduleArchiveHint).waitFor();
+    await tap(e, 'cancel');
+    await tap(e, 'archive');
+    await label(e, t.scheduleArchiveHint).waitFor();
+    const archive = waitSync();
+    await tap(e, 'archive');
+    assert.ok((await archive).ok());
+    await tap(e, 'scheduleHistory');
+    await label(e, t.scheduleArchived).waitFor();
+    await label(e, t.scheduleEdited).waitFor();
+    await label(e, t.scheduleAdded).waitFor();
+    await label(e, t.scheduleBefore).waitFor();
+    await narrow(e);
+    await capture(e, 'schedule-history');
+    await tap(e, 'done');
+    await label(e, t.noMedicines).waitFor();
+    assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
     console.log(
       language,
-      'stock, receipt, 3 prices, generic option, edit, removal and quoted refill passed',
+      'stock, prices, refill, schedule overlap, edit preview, archive and history passed',
     );
   } finally {
     for (const page of pages) await page.context().close();

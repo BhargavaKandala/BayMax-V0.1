@@ -28,6 +28,14 @@ async def create_local_tables():
         async with engine.begin() as conn:
             existing = await conn.run_sync(lambda sync: inspect(sync).get_table_names())
             await conn.run_sync(Base.metadata.create_all)
+            if "medications" in existing:
+                cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("medications"))
+                if not any(c["name"] == "slot_starts" for c in cols):
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE medications ADD COLUMN slot_starts JSON NOT NULL DEFAULT '{}'"
+                        )
+                    )
             if "medicine_stock" in existing:
                 cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("medicine_stock"))
                 if not any(c["name"] == "plans" for c in cols):

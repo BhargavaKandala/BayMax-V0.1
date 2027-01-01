@@ -153,6 +153,8 @@ class MedicationDTO(Payload):
         default_factory=lambda: list(range(7)), max_length=7
     )
     reminder_times: list[Clock] = Field(min_length=1, max_length=4)
+    # First sync may include starts from offline edits. The server validates them.
+    slot_starts: dict[str, int] = Field(default_factory=dict, max_length=28)
     is_active: bool = True
     client_updated_at: AwareDatetime
     created_at: AwareDatetime | None = None

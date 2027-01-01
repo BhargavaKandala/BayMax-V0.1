@@ -2,18 +2,95 @@ from datetime import date as CalendarDate
 from datetime import time
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import and_, func, or_, select, type_coerce
 
 from app.core.auth import Current, check_access, limiter
 from app.core.config import IST, utcnow
 from app.core.db import DB
 from app.core.notifications import deliver, enqueue
 from app.core.schedule import make_slot, times_for
-from app.models.tables import DoseLog, Medication
+from app.models.tables import CareLink, DoseLog, Medication, ScheduleAuditLog, User, json_column
 from app.schemas.dto import Nudge, Today
 
 router = APIRouter(prefix="/elders/{elder_id}", tags=["Medicine schedule"])
+
+
+def public_schedule(snapshot):
+    if not snapshot:
+        return None
+    fields = (
+        "name",
+        "dosage",
+        "food_instruction",
+        "frequency_type",
+        "days_of_week",
+        "reminder_times",
+        "is_active",
+    )
+    return {field: snapshot[field] for field in fields}
+
+
+@router.get("/schedule-history")
+async def schedule_history(
+    elder_id: UUID,
+    actor: Current,
+    db: DB,
+    before: UUID | None = None,
+    limit: int = Query(default=10, ge=1, le=30),
+):
+    await check_access(db, actor, elder_id)
+    audit = ScheduleAuditLog
+    # Apply link boundaries before computing the prior version. An old link's history
+    # must not leak through the first "before" panel after someone rejoins.
+    scope = [Medication.elder_id == elder_id]
+    if actor.role == "CARETAKER":
+        joined = select(CareLink.created_at).filter_by(elder_id=elder_id, caretaker_id=actor.id)
+        scope.append(audit.created_at >= joined.scalar_subquery())
+    order = (audit.created_at, audit.id)
+    prior = func.lag(audit.snapshot).over(partition_by=audit.medication_id, order_by=order)
+    history = (
+        select(
+            audit.id,
+            audit.action,
+            audit.created_at,
+            audit.snapshot,
+            User.role,
+            type_coerce(prior, json_column).label("prior"),
+        )
+        .join(Medication, Medication.id == audit.medication_id)
+        .join(User, User.id == audit.actor_id)
+        .where(*scope)
+        .subquery()
+    )
+    h = history.c
+    statement = select(history)
+    if before:
+        stamp = await db.scalar(
+            select(audit.created_at)
+            .join(Medication, Medication.id == audit.medication_id)
+            .where(*scope, audit.id == before)
+        )
+        if stamp is None:
+            raise HTTPException(404, "Schedule history unavailable")
+        statement = statement.where(
+            or_(h.created_at < stamp, and_(h.created_at == stamp, h.id < before))
+        )
+    rows = (
+        await db.execute(statement.order_by(h.created_at.desc(), h.id.desc()).limit(limit + 1))
+    ).all()
+    entries = [
+        dict(
+            id=r.id,
+            action=r.action,
+            at=r.created_at,
+            role=r.role,
+            previous=public_schedule(r.prior),
+            schedule=public_schedule(r.snapshot),
+        )
+        for r in rows[:limit]
+    ]
+    return {"items": entries, "next": entries[-1]["id"] if len(rows) > limit else None}
 
 
 @router.get("/today")

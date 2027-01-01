@@ -6,6 +6,7 @@ import {
   slotKey,
   SNOOZE_MS,
   timeline,
+  updatedStarts,
   timestamp,
   today,
   type Alarm,
@@ -101,6 +102,7 @@ export function saveMedication(input: MedInput): Medication {
     reminder_times: times,
     is_active: true,
     created_at: previous?.created_at ?? updated,
+    slot_starts: updatedStarts(previous, input, updated),
     client_updated_at: updated,
   };
   store.put(owner, 'medications', medication.id, medication, 'PENDING');
@@ -228,7 +230,13 @@ export function mergeReply(owner: string, sent: Batch, result: SyncResult): void
     for (const med of sent.medications) {
       const local = store.get(owner, 'medications', med.id);
       if (ackMeds.has(med.id) && local?.client_updated_at === med.client_updated_at) {
-        store.put(owner, 'medications', med.id, med, 'SYNCED');
+        // Several edits can collapse into a single offline upload. Use the server's
+        // effective starts for this exact revision without overwriting a newer edit.
+        const accepted = result.server_updates.medications.find(
+          (m) =>
+            m.id === med.id && Date.parse(m.client_updated_at) === Date.parse(med.client_updated_at),
+        );
+        store.put(owner, 'medications', med.id, accepted ?? med, 'SYNCED');
         changed = true;
       }
     }

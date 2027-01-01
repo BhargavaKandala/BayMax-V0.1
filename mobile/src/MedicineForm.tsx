@@ -5,6 +5,7 @@ import { useApp } from '@/state';
 import { C, sizes } from '@/theme/tokens';
 import {
   archiveMedication,
+  dosesForDay,
   listMedications,
   saveMedication,
   timeLabel,
@@ -13,6 +14,9 @@ import {
 } from '@/db/repository';
 import { Button, Card, Chip, Field, Label, Notice, Row, Sheet } from '@/ui';
 import medicines from '@/data/medicines.json';
+import { nextReminder, overlaps, suggestions, weekdays } from './services/schedule';
+import { ScheduleSummary } from './ScheduleHistory';
+import { stamp } from './Vitals';
 
 type Props = {
   elderId: string;
@@ -22,7 +26,6 @@ type Props = {
 };
 
 const foodOptions: Food[] = ['BEFORE_FOOD', 'AFTER_FOOD', 'WITH_FOOD', 'ANYTIME'];
-const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 const allDays = weekdays.map((_, index) => index);
 
 // Accept digits from regional keyboards, including number pads without a colon.
@@ -48,20 +51,14 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
   const [daily, setDaily] = useState(initial?.frequency_type !== 'SPECIFIC_DAYS');
   const [days, setDays] = useState(daily ? ([] as number[]) : initial!.days_of_week);
   const [times, setTimes] = useState(initial?.reminder_times ?? ['']);
-  const [sheet, setSheet] = useState<'food' | 'archive' | null>(null);
+  const [sheet, setSheet] = useState<'food' | 'archive' | 'review' | null>(null);
   const [suggesting, suggest] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<'error' | 'scheduleChanged' | null>(null);
   const committing = useRef(false);
   const [version] = useState(initial?.client_updated_at);
 
-  const query = name.trim().toLowerCase();
-  const matches =
-    suggesting && query.length >= 2
-      ? medicines
-          .filter((item) => item.toLowerCase().startsWith(query) && item.toLowerCase() !== query)
-          .slice(0, 3)
-      : [];
+  const matches = suggesting ? suggestions(medicines, name) : [];
   const clocks = times.map(readTime);
   const invalidTimes = clocks.includes('') || new Set(clocks).size !== clocks.length;
   const missing = [
@@ -77,7 +74,30 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
         ? t('invalidTime')
         : '';
 
-  function open(which: 'food' | 'archive') {
+  const draft = {
+    id: initial?.id,
+    elder_id: elderId,
+    name: name.trim(),
+    dosage: dosage.trim(),
+    food_instruction: food!,
+    frequency_type: daily ? ('DAILY' as const) : ('SPECIFIC_DAYS' as const),
+    days_of_week: daily ? allDays : [...days].sort(),
+    reminder_times: clocks,
+  };
+  const review = sheet === 'review' && !validation;
+  const collisions = review ? overlaps(draft, listMedications(elderId)) : [];
+  const next = review
+    ? nextReminder(
+        draft,
+        Date.now(),
+        (day, time) =>
+          !!initial &&
+          dosesForDay(elderId, day).some(
+            (d) => d.medication.id === initial.id && d.scheduled_time === time && d.status === 'TAKEN',
+          ),
+      )
+    : null;
+  function open(which: 'food' | 'archive' | 'review') {
     Keyboard.dismiss();
     suggest(false);
     setSheet(which);
@@ -89,6 +109,10 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
     setError(null);
     setSubmitted(!archive);
     if (!archive && validation) return;
+    if (!archive && !review && (initial || overlaps(draft, listMedications(elderId)).length)) {
+      open('review');
+      return;
+    }
     committing.current = true;
     try {
       if (initial) {
@@ -102,16 +126,7 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
       if (archive && initial) {
         archiveMedication(initial.id);
       } else if (food) {
-        saveMedication({
-          id: initial?.id,
-          elder_id: elderId,
-          name: name.trim(),
-          dosage: dosage.trim(),
-          food_instruction: food,
-          frequency_type: daily ? 'DAILY' : 'SPECIFIC_DAYS',
-          days_of_week: daily ? allDays : days,
-          reminder_times: clocks,
-        });
+        saveMedication(draft);
       }
     } catch {
       committing.current = false;
@@ -268,9 +283,51 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
           ))}
         </Sheet>
       )}
+      {review && (
+        <Sheet title={t('scheduleReview')} onClose={() => setSheet(null)}>
+          {initial && (
+            <>
+              <Label bold>{t('scheduleBefore')}</Label>
+              <ScheduleSummary med={initial} />
+            </>
+          )}
+          <Card tint={C.soft}>
+            <Label bold>{t('scheduleAfter')}</Label>
+            <ScheduleSummary med={draft} />
+            {next && (
+              <Label bold color={C.teal}>
+                {t('scheduleNext', { at: stamp(next) })}
+              </Label>
+            )}
+          </Card>
+          {!!collisions.length && (
+            <Card tint={C.pale}>
+              <Label bold color={C.brown}>
+                {t('scheduleOverlap')}
+              </Label>
+              {collisions.map((c) => (
+                <View key={c.id}>
+                  <Label bold>{c.name}</Label>
+                  <Label size={16}>
+                    {c.days.length === 7 ? t('daily') : c.days.map((d) => t(weekdays[d])).join(', ')}
+                  </Label>
+                  <Label size={17}>{c.times.map(timeLabel).join(' · ')}</Label>
+                </View>
+              ))}
+            </Card>
+          )}
+          {initial && (draft.name !== initial.name || draft.dosage !== initial.dosage) && (
+            <Notice text={t('scheduleReset')} />
+          )}
+          <Button title={t('scheduleConfirm')} onPress={() => commit(false)} />
+          <Button title={t('back')} kind="outline" onPress={() => setSheet(null)} />
+        </Sheet>
+      )}
       {sheet === 'archive' && initial && (
         <Sheet title={t('archive')} onClose={() => setSheet(null)}>
           <Label>{t('archiveConfirm', { name: initial.name })}</Label>
+          <ScheduleSummary med={initial} />
+          <Label size={17}>{t('scheduleArchiveHint')}</Label>
           <Button title={t('archive')} kind="danger" icon={Archive} onPress={() => commit(true)} />
           <Button title={t('cancel')} kind="outline" onPress={() => setSheet(null)} />
         </Sheet>

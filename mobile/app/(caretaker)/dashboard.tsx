@@ -25,6 +25,7 @@ import { AlarmPrompt } from '@/Circle';
 import { HelpCards } from '@/Help';
 import { WeeklyReport } from '@/WeeklyReport';
 import { MedicineSupply } from '@/Stock';
+import { ScheduleHistory } from '@/ScheduleHistory';
 import { PharmacyButton } from '@/Pharmacies';
 
 type Slot = {
@@ -181,6 +182,7 @@ function Board({ link }: { link: Link }) {
       <Notice good={message !== t('error')} text={message} />
       <WeeklyReport link={link} version={version} />
       <MedicineSupply elderId={elder.id} canEdit={link.can_edit_schedule} />
+      {!link.can_edit_schedule && <ScheduleHistory elderId={elder.id} />}
       <PharmacyButton />
       <Label heavy size={21}>
         {t('schedule')}

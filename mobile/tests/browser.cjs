@@ -166,6 +166,7 @@ async function main() {
     await click(carer, 'Telma 40');
     await field(carer, 'Dose', 'Sample dose');
     await click(carer, 'Save medicine');
+    await click(carer, 'Confirm schedule');
     await text(carer, 'Saved').waitFor();
     await click(carer, 'Back');
     await carer

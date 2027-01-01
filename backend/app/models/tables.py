@@ -176,6 +176,7 @@ class Medication(Base):
     frequency_type: Mapped[str] = mapped_column(sa.String(20), server_default="DAILY")
     days_of_week: Mapped[list[int]] = mapped_column(json_column, server_default="[0,1,2,3,4,5,6]")
     reminder_times: Mapped[list[str]] = mapped_column(json_column)
+    slot_starts: Mapped[dict[str, int]] = mapped_column(json_column, server_default="{}")
     is_active: Mapped[bool] = mapped_column(server_default=sa.true())
     client_updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = created()

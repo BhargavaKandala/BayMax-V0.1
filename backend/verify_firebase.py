@@ -198,6 +198,15 @@ async def stock_alert(api, elder, owner, carer, send):
     print(
         "Passed private stock alert, shared prices, refill plan, receipt and stale alert suppression."
     )
+    history = f"elders/{owner}/schedule-history"
+    med.update(dosage="Edited example", client_updated_at=utcnow().isoformat())
+    edited = await api.post("sync/batch", headers=carer, json={"medications": [med]})
+    edited.raise_for_status()
+    event = (await api.get(history, headers=elder)).json()["items"][0]
+    assert event["role"] == "CARETAKER" and event["previous"]["dosage"] == "Sample"
+    assert event["schedule"]["dosage"] == "Edited example"
+    assert (await api.get(history, headers=carer)).json()["items"][0] == event
+    print("Passed caregiver schedule edit and shared history with Firebase test accounts.")
 
 
 async def doctor_access(api, elder, phone, token):

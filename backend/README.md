@@ -76,6 +76,7 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `POST /sync/batch` | Apply a batch atomically and return authorized schedules and recent dose logs. An empty body object pulls updates. |
 | `GET /elders/{elder_id}/stock` | Read the active medicines, optional stock and recent refills for this elder. |
 | `POST /elders/{elder_id}/stock/{medication_id}` | Set a count, compare pharmacy quotes, manage a shared refill plan, record a receipt or stop tracking. Requires the elder or a caregiver with schedule editing enabled. |
+| `GET /elders/{elder_id}/schedule-history` | Page through synced changes, newest first. Optional `before` event UUID and `limit` (1–30, default 10). |
 | `GET /elders/{elder_id}/today` | Show the current schedule with per-dose status and the percentage of all scheduled doses marked taken. Optional date parameter in YYYY-MM-DD format. |
 | `POST /elders/{elder_id}/nudge` | Request a reminder for a dose on today's schedule. An accepted FCM request returns `NUDGE_SENT`. Pending requests return `NUDGE_QUEUED`. |
 | `GET /alerts` | Return up to 100 recent missed-dose events for current care links. |
@@ -98,6 +99,12 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 - Data-only Android FCM messages contain an opaque event ID. Authenticated retrieval supplies the current details to the intended recipient. The push queue expires nudges and missed alerts after ten minutes and schedule refresh requests after one hour. Failed requests retry once per worker pass. Accepted requests remain available for device acknowledgement without repeated pushes. A stale registration is cleared only if the stored token has not already changed.
 - Both delivery paths recheck the current medicine, schedule, care link and dose before returning an alert or nudge. In local mode the active client polls every four seconds and clears stale notices on the next successful poll. Missed events remain in the caretaker's history after a late confirmation.
 - If an elder is offline, the server can alert before receiving a local confirmation. Alerts indicate an absent log. They do not establish whether someone took a medicine. Confirm status before acting.
+
+### Schedule history
+
+Migration `0014` adds `medications.slot_starts`. Each entry maps a newly scheduled weekday and clock time such as `5/08:00` to a UTC minute since the Unix epoch. Sunday is zero. Unchanged slots keep their start minute. Original slots fall back to medicine creation. The server computes changes against the saved schedule. A first upload can include valid offline starts between creation and the last edit. The local preview upgrades existing rows at startup.
+
+The [history screen](../docs/wiki/Sprint-17.md) reads the existing schedule audit log. Events show server receipt time, actor role, action, schedule and the prior visible version of that medicine. The caregiver link boundary is applied before comparing versions. Pass the returned `next` value as `before` for the next page. Revocation blocks further reads. Multiple unsynced edits can arrive as a single update. Archiving preserves dose logs and audit history.
 
 ### Medicine supply
 
@@ -154,7 +161,7 @@ Report labels are English. The Windows pilot uses Nirmala for Indian scripts. On
 
 ### Automated registry checks
 
-Apply migration `0013` before starting the API or worker on PostgreSQL. SQLite updates sharing permissions, corrections, registry fields, activity and pilot usage at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
+Apply migration `0014` before starting the API or worker on PostgreSQL. SQLite updates sharing permissions, corrections, registry fields, activity and pilot usage at startup. Choose a single source for **new** applications. Configure the API, worker and operator terminal consistently. Existing manual approvals keep their original review expiry. Review or revoke them separately when changing policy.
 
 | Server configuration | Behavior |
 | --- | --- |

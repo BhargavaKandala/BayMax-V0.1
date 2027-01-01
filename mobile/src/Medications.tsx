@@ -5,6 +5,7 @@ import { useApp } from './state';
 import { listMedications, timeLabel, type Medication } from './db/repository';
 import { Button, Label, Notice } from './ui';
 import MedicineForm from './MedicineForm';
+import { ScheduleHistory } from './ScheduleHistory';
 import { C } from './theme/tokens';
 export function Medications({ elderId, next }: { elderId: string; next?: () => void }) {
   const { t } = useApp();
@@ -60,6 +61,7 @@ export function Medications({ elderId, next }: { elderId: string; next?: () => v
         icon={Plus}
         onPress={() => edit('new')}
       />
+      {!next && <ScheduleHistory elderId={elderId} />}
       {next && (
         <Button
           title={t(meds.length ? 'continue' : 'skip')}

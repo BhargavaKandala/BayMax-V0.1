@@ -6,6 +6,36 @@ from app.models.tables import DoseLog, Medication
 from app.schemas.dto import MedicationDTO, Slot
 
 
+def weekly_slots(med):
+    if not med.is_active:
+        return set()
+    days = range(7) if med.frequency_type == "DAILY" else med.days_of_week
+    return {f"{d}/{clock}" for d in days for clock in med.reminder_times}
+
+
+def updated_starts(previous: Medication | None, edited: MedicationDTO) -> dict[str, int]:
+    minute = int(edited.client_updated_at.timestamp() // 60)
+    if previous is None:
+        # A newly created medicine may be edited offline before its first upload.
+        # Keep only actual slots and start minutes inside that offline interval.
+        created = int((edited.created_at or edited.client_updated_at).timestamp() // 60)
+        slots = weekly_slots(edited)
+        return {
+            key: value
+            for key, value in edited.slot_starts.items()
+            if key in slots and created <= value <= minute
+        }
+    # Never create missed reminders for hours before an edit. Retain existing slots,
+    # including their earlier start dates, across unrelated dosage or name edits.
+    old = weekly_slots(previous)
+    starts = previous.slot_starts or {}
+    return {
+        key: starts[key] if key in old else minute
+        for key in weekly_slots(edited)
+        if key not in old or key in starts
+    }
+
+
 def times_for(med: Medication | MedicationDTO, day: date) -> Iterator[datetime]:
     # The mobile calendar and the database use Sunday = 0.
     if not med.is_active or (
@@ -14,6 +44,9 @@ def times_for(med: Medication | MedicationDTO, day: date) -> Iterator[datetime]:
         return
     for hhmm in med.reminder_times:
         scheduled = datetime.combine(day, time.fromisoformat(hhmm), IST)
+        start = (med.slot_starts or {}).get(f"{day.isoweekday() % 7}/{hhmm}")
+        if start is not None and scheduled.timestamp() // 60 < start:
+            continue
         if scheduled >= (med.created_at or med.client_updated_at).replace(second=0, microsecond=0):
             yield scheduled
 
