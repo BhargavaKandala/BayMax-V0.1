@@ -16,6 +16,8 @@ import { Button, Card, Chip, Field, Label, Notice, Row, Sheet } from '@/ui';
 import medicines from '@/data/medicines.json';
 import { nextReminder, overlaps, suggestions, weekdays } from './services/schedule';
 import { ScheduleSummary } from './ScheduleHistory';
+import { checkDraft, ingredient, interactionNames } from './services/interactions';
+import { Findings } from './Interactions';
 import { stamp } from './Vitals';
 
 type Props = {
@@ -27,6 +29,7 @@ type Props = {
 
 const foodOptions: Food[] = ['BEFORE_FOOD', 'AFTER_FOOD', 'WITH_FOOD', 'ANYTIME'];
 const allDays = weekdays.map((_, index) => index);
+const medicineNames = [...new Set([...medicines, ...interactionNames])].sort();
 
 // Accept digits from regional keyboards, including number pads without a colon.
 function readTime(value: string) {
@@ -58,7 +61,8 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
   const committing = useRef(false);
   const [version] = useState(initial?.client_updated_at);
 
-  const matches = suggesting ? suggestions(medicines, name) : [];
+  const [acknowledged, acknowledge] = useState('');
+  const matches = suggesting ? suggestions(medicineNames, name) : [];
   const clocks = times.map(readTime);
   const invalidTimes = clocks.includes('') || new Set(clocks).size !== clocks.length;
   const missing = [
@@ -85,7 +89,11 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
     reminder_times: clocks,
   };
   const review = sheet === 'review' && !validation;
-  const collisions = review ? overlaps(draft, listMedications(elderId)) : [];
+  const active = listMedications(elderId);
+  const findings = checkDraft(draft, active);
+  const signature = JSON.stringify(findings);
+  const needsReview = findings.warnings.length > 0 && acknowledged !== signature;
+  const collisions = review ? overlaps(draft, active) : [];
   const next = review
     ? nextReminder(
         draft,
@@ -109,9 +117,18 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
     setError(null);
     setSubmitted(!archive);
     if (!archive && validation) return;
-    if (!archive && !review && (initial || overlaps(draft, listMedications(elderId)).length)) {
-      open('review');
-      return;
+    if (!archive) {
+      // A family sync may have introduced a different pair since the sheet opened.
+      const latest = listMedications(elderId);
+      const check = checkDraft(draft, latest);
+      if (
+        (check.warnings.length && (!review || acknowledged !== JSON.stringify(check))) ||
+        (!review && (initial || overlaps(draft, latest).length))
+      ) {
+        acknowledge('');
+        open('review');
+        return;
+      }
     }
     committing.current = true;
     try {
@@ -164,6 +181,11 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
             }}
           />
         ))}
+        {!!name.trim() && !ingredient(name) && (
+          <Label bold color={C.brown} size={17}>
+            {t('ddiMissing')}
+          </Label>
+        )}
         <Field
           label={t('dosage')}
           value={dosage}
@@ -261,6 +283,17 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
           />
         )}
       </Card>
+      {!!name.trim() && !!findings.warnings.length && (
+        <Notice text={t('ddiCount', { n: findings.warnings.length })} />
+      )}
+      {!!ingredient(name) && !!findings.unmatched && (
+        <Label size={17} bold color={C.brown}>
+          {t('ddiUnknown', { n: findings.unmatched })}
+        </Label>
+      )}
+      <Label size={17} color={C.muted}>
+        {t('ddiLimit')}
+      </Label>
       <Notice text={error ? t(error) : submitted ? validation : ''} />
       <Button title={t('saveMed')} icon={Check} onPress={() => commit(false)} />
       <Button title={t('cancel')} kind="plain" onPress={onCancel} />
@@ -284,42 +317,55 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
         </Sheet>
       )}
       {review && (
-        <Sheet title={t('scheduleReview')} onClose={() => setSheet(null)}>
-          {initial && (
+        <Sheet
+          key={needsReview ? 'warning' : 'schedule'}
+          title={t(needsReview ? 'ddiTitle' : 'scheduleReview')}
+          onClose={() => setSheet(null)}
+        >
+          {needsReview ? (
             <>
-              <Label bold>{t('scheduleBefore')}</Label>
-              <ScheduleSummary med={initial} />
+              <Findings result={findings} />
+              <Button title={t('ddiRead')} onPress={() => acknowledge(signature)} />
+            </>
+          ) : (
+            <>
+              {initial && (
+                <>
+                  <Label bold>{t('scheduleBefore')}</Label>
+                  <ScheduleSummary med={initial} />
+                </>
+              )}
+              <Card tint={C.soft}>
+                <Label bold>{t('scheduleAfter')}</Label>
+                <ScheduleSummary med={draft} />
+                {next && (
+                  <Label bold color={C.teal}>
+                    {t('scheduleNext', { at: stamp(next) })}
+                  </Label>
+                )}
+              </Card>
+              {!!collisions.length && (
+                <Card tint={C.pale}>
+                  <Label bold color={C.brown}>
+                    {t('scheduleOverlap')}
+                  </Label>
+                  {collisions.map((c) => (
+                    <View key={c.id}>
+                      <Label bold>{c.name}</Label>
+                      <Label size={16}>
+                        {c.days.length === 7 ? t('daily') : c.days.map((d) => t(weekdays[d])).join(', ')}
+                      </Label>
+                      <Label size={17}>{c.times.map(timeLabel).join(' · ')}</Label>
+                    </View>
+                  ))}
+                </Card>
+              )}
+              {initial && (draft.name !== initial.name || draft.dosage !== initial.dosage) && (
+                <Notice text={t('scheduleReset')} />
+              )}
+              <Button title={t('scheduleConfirm')} onPress={() => commit(false)} />
             </>
           )}
-          <Card tint={C.soft}>
-            <Label bold>{t('scheduleAfter')}</Label>
-            <ScheduleSummary med={draft} />
-            {next && (
-              <Label bold color={C.teal}>
-                {t('scheduleNext', { at: stamp(next) })}
-              </Label>
-            )}
-          </Card>
-          {!!collisions.length && (
-            <Card tint={C.pale}>
-              <Label bold color={C.brown}>
-                {t('scheduleOverlap')}
-              </Label>
-              {collisions.map((c) => (
-                <View key={c.id}>
-                  <Label bold>{c.name}</Label>
-                  <Label size={16}>
-                    {c.days.length === 7 ? t('daily') : c.days.map((d) => t(weekdays[d])).join(', ')}
-                  </Label>
-                  <Label size={17}>{c.times.map(timeLabel).join(' · ')}</Label>
-                </View>
-              ))}
-            </Card>
-          )}
-          {initial && (draft.name !== initial.name || draft.dosage !== initial.dosage) && (
-            <Notice text={t('scheduleReset')} />
-          )}
-          <Button title={t('scheduleConfirm')} onPress={() => commit(false)} />
           <Button title={t('back')} kind="outline" onPress={() => setSheet(null)} />
         </Sheet>
       )}

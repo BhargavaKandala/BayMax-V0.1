@@ -89,7 +89,7 @@ async function exercise(browser, language, languageName) {
   async function capture(page, name) {
     if (!process.env.MS_SCREENSHOTS || language !== 'en-IN') return;
     await page.setViewportSize({ width: 420, height: 1060 });
-    await page.screenshot({ path: 'tmp/s17-' + name + '.png', animations: 'disabled' });
+    await page.screenshot({ path: 'tmp/s18-' + name + '.png', animations: 'disabled' });
     await page.setViewportSize({ width: 360, height: 760 });
   }
   try {
@@ -105,10 +105,10 @@ async function exercise(browser, language, languageName) {
     await tap(e, 'save');
     await total(e, 8);
     await tap(e, 'done');
-    let partner;
+    let partner, link;
     if (language === 'en-IN') {
       const carer = await account('95' + suffix, 'CARETAKER', language);
-      await post(
+      link = await post(
         'care-links/join',
         { invite_code: elder.user.invite_code, relationship: 'Child' },
         carer.token,
@@ -151,6 +151,7 @@ async function exercise(browser, language, languageName) {
       await capture(c, 'refilled');
       await tap(c, 'done');
       partner = c;
+      await e.bringToFront();
       await total(e, 19);
     } else {
       await tap(e, 'stockTitle');
@@ -197,6 +198,7 @@ async function exercise(browser, language, languageName) {
       await label(partner, t.planPlaced).waitFor();
       await tap(partner, 'done');
       // The elder's open plan should follow the caregiver's change on the next refresh.
+      await e.bringToFront();
       await label(e, t.planPlaced + ' · ' + t.planPills.replace('{n}', '15')).waitFor();
       await label(e, med.dosage + ' · ' + t.stockTotal.replace('{n}', '3')).waitFor();
     } else await tap(e, 'planPlace');
@@ -366,12 +368,71 @@ async function exercise(browser, language, languageName) {
     await capture(e, 'schedule-history');
     await tap(e, 'done');
     await label(e, t.noMedicines).waitFor();
+    async function add(name, clock) {
+      await tap(e, 'addMed');
+      await field(e, 'medName').fill('Fictional brand');
+      await label(e, t.ddiMissing).waitFor();
+      await field(e, 'medName').fill(name);
+      await field(e, 'dosage').fill('Sample');
+      await tap(e, 'chooseFood');
+      await tap(e, 'ANYTIME');
+      await e
+        .getByLabel(t.times + ' 1', { exact: true })
+        .last()
+        .fill(clock);
+      await tap(e, 'saveMed');
+    }
+    await add('Simvastatin', '08:00');
+    await label(e, 'Simvastatin').waitFor();
+    await e.context().setOffline(true);
+    await add('Clarithromycin', '19:00');
+    await label(e, t.ddiContra).waitFor();
+    await label(e, t.ddiMuscle).waitFor();
+    await label(e, 'DailyMed §7.1 · v11').waitFor();
+    assert.equal(await label(e, t.scheduleConfirm).count(), 0);
+    await narrow(e);
+    await capture(e, 'interaction');
+    await tap(e, 'back');
+    await tap(e, 'cancel');
+    assert.equal(await label(e, 'Clarithromycin').count(), 0);
+    await e.context().setOffline(false);
+    await add('Clarithromycin', '19:00');
+    await tap(e, 'ddiRead');
+    await label(e, t.scheduleReview).waitFor();
+    const savedPair = e.waitForResponse(
+      (r) =>
+        r.url().endsWith('/sync/batch') &&
+        r
+          .request()
+          .postDataJSON()
+          ?.medications?.some((m) => m.name === 'Clarithromycin'),
+    );
+    await tap(e, 'scheduleConfirm');
+    assert.ok((await savedPair).ok());
+    await label(e, t.ddiCount.replace('{n}', '1')).click();
+    await label(e, 'Simvastatin + Clarithromycin').waitFor();
+    await label(e, t.ddiLimit).waitFor();
+    await narrow(e);
+    await tap(e, 'done');
+    if (partner) {
+      const response = await fetch(base + '/api/v1/care-links/' + link.link_id + '/permissions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + elder.token },
+        body: JSON.stringify({ can_edit_schedule: false }),
+      });
+      assert.ok(response.ok);
+      await partner.bringToFront();
+      await partner.reload();
+      await tap(partner, 'ddiTitle');
+      await label(partner, 'Simvastatin + Clarithromycin').waitFor();
+      await label(partner, t.ddiLimit).waitFor();
+      await narrow(partner);
+      await capture(partner, 'interaction-family');
+      await tap(partner, 'done');
+    }
     assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
-    console.log(
-      language,
-      'stock, prices, refill, schedule overlap, edit preview, archive and history passed',
-    );
+    console.log(language, 'stock, prices, refill, schedules, history and interaction review passed');
   } finally {
     for (const page of pages) await page.context().close();
   }

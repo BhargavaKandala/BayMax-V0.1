@@ -76,6 +76,7 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `POST /sync/batch` | Apply a batch atomically and return authorized schedules and recent dose logs. An empty body object pulls updates. |
 | `GET /elders/{elder_id}/stock` | Read the active medicines, optional stock and recent refills for this elder. |
 | `POST /elders/{elder_id}/stock/{medication_id}` | Set a count, compare pharmacy quotes, manage a shared refill plan, record a receipt or stop tracking. Requires the elder or a caregiver with schedule editing enabled. |
+| `GET /elders/{elder_id}/interactions` | List matching ingredient pairs, unmatched entry count and catalog edition for this elder’s synced active medicines. Current elder or linked caregiver only. No external lookup. [Rules and audit](../mobile/src/data/INTERACTIONS.md). |
 | `GET /elders/{elder_id}/schedule-history` | Page through synced changes, newest first. Optional `before` event UUID and `limit` (1–30, default 10). |
 | `GET /elders/{elder_id}/today` | Show the current schedule with per-dose status and the percentage of all scheduled doses marked taken. Optional date parameter in YYYY-MM-DD format. |
 | `POST /elders/{elder_id}/nudge` | Request a reminder for a dose on today's schedule. An accepted FCM request returns `NUDGE_SENT`. Pending requests return `NUDGE_QUEUED`. |

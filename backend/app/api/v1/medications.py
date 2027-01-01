@@ -2,18 +2,27 @@ from datetime import date as CalendarDate
 from datetime import time
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import and_, func, or_, select, type_coerce
 
 from app.core.auth import Current, check_access, limiter
 from app.core.config import IST, utcnow
 from app.core.db import DB
+from app.core.interactions import check_interactions
 from app.core.notifications import deliver, enqueue
 from app.core.schedule import make_slot, times_for
 from app.models.tables import CareLink, DoseLog, Medication, ScheduleAuditLog, User, json_column
 from app.schemas.dto import Nudge, Today
 
 router = APIRouter(prefix="/elders/{elder_id}", tags=["Medicine schedule"])
+
+
+@router.get("/interactions")
+async def interactions(elder_id: UUID, actor: Current, db: DB, response: Response):
+    await check_access(db, actor, elder_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    names = await db.scalars(select(Medication.name).filter_by(elder_id=elder_id, is_active=True))
+    return check_interactions(names)
 
 
 def public_schedule(snapshot):

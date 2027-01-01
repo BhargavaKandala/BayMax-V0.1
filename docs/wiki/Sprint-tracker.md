@@ -1,8 +1,8 @@
 # BayMax sprint tracker
 
-**17 development sprints executed through Sprint 17.** The original Med Societe Agile Framework outlined four sprints. Work continued with thirteen more iterations. The two counts overlap. The backlog contains additional features without assigned sprint numbers.
+**18 development sprints executed through Sprint 18.** The original Med Societe Agile Framework outlined four sprints. Work continued with fourteen more iterations. The two counts overlap. The backlog contains additional features without assigned sprint numbers.
 
-[Download the tracker as CSV](https://github.com/BhargavaKandala/BayMax-V0.1/raw/main/docs/sprint-tracker.csv) · [Build and test results](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md) · [Sprint 17 guide](Sprint-17.md)
+[Download the tracker as CSV](https://github.com/BhargavaKandala/BayMax-V0.1/raw/main/docs/sprint-tracker.csv) · [Build and test results](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md) · [Sprint 18 guide](Sprint-18.md)
 
 ## Original plan and actual delivery
 
@@ -35,10 +35,12 @@ Each row records an implemented development iteration. The first repository impo
 | [14 · Pharmacy finder](Sprint-14.md) | Search the offline India directory, filter listings and view nearby results. | Directory information may change. | [0fbc06a](https://github.com/BhargavaKandala/BayMax-V0.1/commit/0fbc06a) |
 | [15 · Shared refill plans](Sprint-15.md) | Track orders, repeat plans and record actual deliveries once. | Families arrange orders directly. | [46ca4f6](https://github.com/BhargavaKandala/BayMax-V0.1/commit/46ca4f6) |
 | [16 · Price comparison](Sprint-16.md) | Compare per-pill prices and plan a pack from a current quote. | Family-entered quotes need daily rechecking. | [2a02dcb](https://github.com/BhargavaKandala/BayMax-V0.1/commit/2a02dcb) |
-| [17 · Schedule review and history](Sprint-17.md) | Review changes, flag shared reminder times and inspect synced versions. | Archive preserves recorded doses. Overlap checks compare times only. | [Test history](https://github.com/BhargavaKandala/BayMax-V0.1/commits/main/backend/tests/test_schedule_history.py) |
+| [17 · Schedule review and history](Sprint-17.md) | Review changes, flag shared reminder times and inspect synced versions. | Archive preserves recorded doses. Overlap checks compare times only. | [9c00ed6](https://github.com/BhargavaKandala/BayMax-V0.1/commit/9c00ed6) |
+| [18 · Drug interaction warnings](Sprint-18.md) | Review 125 selected pairs offline with label references and share synced warnings with a caregiver. | Ten U.S. labels. Clinical review and local coverage remain open. | [Test history](https://github.com/BhargavaKandala/BayMax-V0.1/commits/main/mobile/tests/interactions.test.ts) |
 
 ## Open dependencies
 
+- **Drug interactions** need independent clinical review of the [rules and translations](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/mobile/src/data/INTERACTIONS.md) and coverage beyond selected oral medicines.
 - **DocTrace** requires a provider-issued pilot key before live registration checks. Public service health alone cannot confirm authenticated access.
 - **Firebase** remains on Spark. Real SMS and physical push delivery have separate prerequisites. No billing change was made.
 - **Pharmacies** need an authorized partner feed for automated ordering and live prices.

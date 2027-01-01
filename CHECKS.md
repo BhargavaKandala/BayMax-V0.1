@@ -4,7 +4,11 @@ Use synthetic profiles for all development and device checks.
 
 ## Local build results
 
-The API suite passed 101 tests on SQLite and 106 on PostgreSQL 16.16. Both ran 98 common tests. Three SQLite tests checked that upgrading a preview database twice preserves schedules, counts, refill history and open plans. Eight PostgreSQL tests covered locking for simultaneous care links, duplicate writes, overlapping worker runs, concurrent first dashboard reads, contention for the final DocTrace attempt, competing approval and correction decisions, concurrent refills, simultaneous receipts and competing quote updates. The PostgreSQL check upgraded a new database through revision 0014, reversed the migrations and reapplied them. All 45 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+The API suite passed 103 tests on SQLite and 108 on PostgreSQL 16.16. Both ran 100 common tests. Three SQLite tests checked that upgrading a preview database twice preserves schedules, counts, refill history and open plans. Eight PostgreSQL tests covered locking for simultaneous care links, duplicate writes, overlapping worker runs, concurrent first dashboard reads, contention for the final DocTrace attempt, competing approval and correction decisions, concurrent refills, simultaneous receipts and competing quote updates. The PostgreSQL check upgraded a new database through revision 0014, reversed the migrations and reapplied them. All 50 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+
+Sprint 18 verified 125 unique pairs against ten NLM DailyMed label records with `python mobile/scripts/verify_interactions.py`. The [audit](mobile/src/data/INTERACTIONS.md) passed both online and from downloaded XML. This verifies the source versions, section text and named partners. Clinical validation of the selection, summaries and translations remains open.
+
+Mobile and API tests covered every pair in both orders, ambiguous names, repeated entries, archived medicines and access boundaries. Firebase emulator accounts returned the same pair for elder and caregiver. With the local preview running, `node mobile/tests/stock.cjs` exercised six languages at 360 pixels. An [offline warning](docs/screens/interaction-warning.png) appeared for different reminder times. Cancel discarded the draft. Acknowledgement preceded schedule confirmation. The read-only caregiver saw the synced pair in English. No automatic requests went to external sites during the interaction checks.
 
 Sprint 17 tested schedule-history pagination, role labels, private fields, read-only links, revocation, pre-link versions, retries and first sync after offline editing. A newly added morning time produced no missed dose for the previous hours. Existing confirmations survived. The Firebase emulator verified a caregiver edit and the elder’s copy of its history. The mobile tests checked autocomplete, weekday overlaps, week rollover, stored confirmations and offline alarm scheduling.
 
@@ -62,7 +66,7 @@ Chrome checked the history and callback screens at 360 × 740 in all six languag
 
 The [no-cost Firebase check](FIREBASE.md#local-verification-without-sms) signed in two fictional users through the Auth emulator and rejected incorrect codes, a mismatched number, a disabled account, a demo code and mixed proof. The two profiles linked and exchanged an SOS. The test intercepted the SDK send and verified a single message with an opaque event ID, recipient-only retrieval and separate display and human acknowledgements. Simulated Android interfaces covered automatic and manual sign-in, token refresh and stale tokens.
 
-The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 37,220,887 bytes. Its SHA-256 is `A26F5226CA5874F286F09307B094316604B037B4A456693AAF7B028E60E7E342`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics, PDF export, access history, consent preview, correction requests, application history, selected vital permissions, pill counts, offline pharmacy search, shared refill plans, price comparison and schedule history. Neither requests Bluetooth scan or advertising privileges.
+The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 37,233,175 bytes. Its SHA-256 is `9EEC95AE62F666D0A4778D583F4D775752D1FC78E0F1AC097F384E08D3DE1D31`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics, PDF export, access history, consent preview, correction requests, application history, selected vital permissions, pill counts, offline pharmacy search, shared refill plans, price comparison, schedule history and drug interaction warnings. Neither requests Bluetooth scan or advertising privileges.
 
 The [Firebase pilot](FIREBASE.md) has phone sign-in enabled for India. Google accepted the pilot's Auth lookup and FCM validation requests through HTTP v1 and the Admin SDK. The private API rejected a demo code and an invalid token. No real SMS or external notification was sent.
 
@@ -80,12 +84,12 @@ TypeScript, Python lint, the web export and Gradle's Android release build succe
 
 | Check | Verified result |
 | --- | --- |
-| File | `BayMax-Stage1-arm64.apk`, 35,564,622 bytes, below 40 MB |
+| File | `BayMax-Stage1-arm64.apk`, 35,576,734 bytes, below 40 MB |
 | Application | `in.medsociete.companion`, version 0.1.0, ARM64 only, target SDK 36 |
 | Signing | APK Signature Scheme v2 verified with one development signer |
 | Contents | Hermes bundle, local demo, test endpoint, chime audio, offline speech filter and volume handling |
 | Permissions | Notification, exact alarm and boot permissions present. Camera, microphone, overlay, external storage, direct calls and direct SMS permissions absent. |
-| SHA-256 | `CE34328B45966835CB4239EEA1ADCFFE88561E32AD0BF888A3DA1305E7E1DBBF` |
+| SHA-256 | `43EDB9A0336D23D558C0675C16F8882F9E0398A3BCBE46D3D9D0E098C5E72945` |
 
 Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A new build may have a different hash. The package has a development signing key, a fixed test code and a local HTTP endpoint. It is for testing with fictional data only.
 

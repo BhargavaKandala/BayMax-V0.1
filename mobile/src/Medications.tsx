@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { ChevronRight, Plus, Pill, ArrowRight } from 'lucide-react-native';
-import { useApp } from './state';
+import { useApp, useTick } from './state';
+import { InteractionReview } from './Interactions';
+import { screen } from './services/interactions';
 import { listMedications, timeLabel, type Medication } from './db/repository';
 import { Button, Label, Notice } from './ui';
 import MedicineForm from './MedicineForm';
@@ -9,6 +11,7 @@ import { ScheduleHistory } from './ScheduleHistory';
 import { C } from './theme/tokens';
 export function Medications({ elderId, next }: { elderId: string; next?: () => void }) {
   const { t } = useApp();
+  useTick();
   const [editing, edit] = useState<Medication | 'new' | null>(null);
   const meds = listMedications(elderId);
   const [saved, show] = useState(false);
@@ -27,6 +30,7 @@ export function Medications({ elderId, next }: { elderId: string; next?: () => v
   return (
     <>
       {saved && <Notice good text={t('saved')} />}
+      {meds.length > 1 && <InteractionReview key={elderId} result={screen(meds.map((m) => m.name))} />}
       {!meds.length && <Label color={C.muted}>{t('noMedicines')}</Label>}
       {meds.map((m) => (
         <Pressable

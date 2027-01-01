@@ -207,6 +207,16 @@ async def stock_alert(api, elder, owner, carer, send):
     assert event["schedule"]["dosage"] == "Edited example"
     assert (await api.get(history, headers=carer)).json()["items"][0] == event
     print("Passed caregiver schedule edit and shared history with Firebase test accounts.")
+    samples = [
+        dict(med, id=str(uuid4()), name=name, client_updated_at=utcnow().isoformat())
+        for name in ("Warfarin", "Aspirin")
+    ]
+    added = await api.post("sync/batch", headers=elder, json={"medications": samples})
+    added.raise_for_status()
+    for actor in (elder, carer):
+        report = await api.get(f"elders/{owner}/interactions", headers=actor)
+        assert report.json()["pairs"] == [["Warfarin", "Aspirin"]]
+    print("Passed shared medication interaction check with Firebase test accounts.")
 
 
 async def doctor_access(api, elder, phone, token):
