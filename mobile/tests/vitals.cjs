@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const { execFileSync } = require('node:child_process');
-const path = require('node:path');
+const review = require('./review.cjs');
 const t = require('../src/i18n/en-IN.json');
 const base = 'http://127.0.0.1:8082';
 const suffix = String(Date.now()).slice(-8);
@@ -12,32 +11,6 @@ const text = (page, label) => page.getByText(label, { exact: true }).filter({ vi
 const tap = (page, key) => text(page, t[key]).click();
 const field = (page, label) => page.getByLabel(label, { exact: true }).filter({ visible: true });
 const phone = t.phone + '  (+91)';
-
-// Only the local SQLite preview and a freshly created fictional application.
-function review(id, action) {
-  assert.match(id, /^[a-f0-9-]{36}$/);
-  const cwd = path.resolve(__dirname, '../../backend');
-  const python = path.join(
-    cwd,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
-  const args = ['review_doctor.py', action, id, '--reviewer', 'browser-test'];
-  if (action === 'correct') args.push('--field', 'registration');
-  if (action === 'approve')
-    args.push(
-      '--identity-checked',
-      '--register-checked',
-      '--source',
-      'Fictional register',
-      '--until',
-      new Date(Date.now() + 10 * 86400000).toISOString(),
-    );
-  execFileSync(python, args, {
-    cwd,
-    env: { ...process.env, DATABASE_URL: 'sqlite+aiosqlite:///./preview.db', FIREBASE_ENABLED: 'false' },
-  });
-}
 
 async function mockMeter(page) {
   await page.evaluate(() => {

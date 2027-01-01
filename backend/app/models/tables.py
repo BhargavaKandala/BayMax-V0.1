@@ -139,6 +139,21 @@ class DoctorShare(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
+class Consultation(Base):
+    __tablename__ = "consultations"
+    id: Mapped[UUID] = uid()
+    elder_id: Mapped[UUID] = user_ref()
+    credential_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("doctor_credentials.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str] = mapped_column(sa.String(800))
+    medicines: Mapped[list[dict]] = mapped_column(json_column)
+    created_at: Mapped[datetime] = created()
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    reply: Mapped[str | None] = mapped_column(sa.String(1600))
+    answered_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
 class DoctorActivity(Base):
     __tablename__ = "doctor_activity"
     # The dashboard polls every five seconds. Record only first access per grant and India date.

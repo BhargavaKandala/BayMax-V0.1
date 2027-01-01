@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1 import (
     auth,
     care_links,
+    consultations,
     credentials,
     history,
     inbox,
@@ -76,6 +77,7 @@ for module in (
     auth,
     profiles,
     care_links,
+    consultations,
     medications,
     sync,
     inbox,

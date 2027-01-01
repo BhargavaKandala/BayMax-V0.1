@@ -4,17 +4,25 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 18](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-18) · [Sprint tracker](docs/wiki/Sprint-tracker.md) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 19](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-19) · [Sprint tracker](docs/wiki/Sprint-tracker.md) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
 
+## Sprint 19 · Written doctor consultations
+
+In **Manage medicines**, open **Doctor consultations** or choose **Ask a doctor** on a warning. Check the doctor’s identity, write a question and choose any medicines to include. Approve the exact snapshot before sending. A fresh pairing code allows one question and one written reply, with up to seven days of doctor access. The elder can remove the exchange. This does not grant ongoing access to vitals or change a prescription. For urgent help, contact emergency services immediately.
+
+The offline catalog now checks 252 selected pairs from 14 U.S. labels. It includes 167 ingredient names. Clinical review and India-specific coverage remain open.
+
+[Consultation guide](docs/wiki/Sprint-19.md) · [Consent preview](docs/screens/consultation-review.png) · [Download the 19-sprint tracker](docs/sprint-tracker.csv)
+
 ## Sprint 18 · Drug interaction warnings
 
-In **Manage medicines**, adding or editing a medicine checks the active list offline. Warnings show the two names, potential effect, label guidance and a [DailyMed](https://dailymed.nlm.nih.gov/dailymed/about-dailymed.cfm) reference. A linked caregiver can review the synced list. The pilot covers 125 selected pairs from ten U.S. labels. Missing warnings do not establish safety. The rules and translations need independent clinical review before patient use.
+In **Manage medicines**, adding or editing a medicine checks the active list offline. Warnings show the two names, potential effect, label guidance and a [DailyMed](https://dailymed.nlm.nih.gov/dailymed/about-dailymed.cfm) reference. A linked caregiver can review the synced list. Sprint 18 began with 125 selected pairs from ten U.S. labels. Missing warnings do not establish safety. The rules and translations need independent clinical review before patient use.
 
-[Walkthrough](docs/wiki/Sprint-18.md) · [Warning screen](docs/screens/interaction-warning.png) · [Evidence and audit](mobile/src/data/INTERACTIONS.md) · [Download the 18-sprint tracker](docs/sprint-tracker.csv)
+[Walkthrough](docs/wiki/Sprint-18.md) · [Warning screen](docs/screens/interaction-warning.png) · [Evidence and audit](mobile/src/data/INTERACTIONS.md)
 
 ## Sprint 17 · Review schedule edits
 
@@ -127,7 +135,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (35.58 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 18. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (35.59 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 19. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.

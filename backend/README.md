@@ -61,6 +61,10 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /doctor/credential/history` | Read the ten latest applications for the signed-in doctor, including status and the requested correction field. |
 | `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
+| `POST /consultations`, `GET /consultations` | Elder only. Submit a reviewed question or retrieve personal exchanges, including past replies. |
+| `DELETE /consultations/{id}` | Elder only. Remove the exchange from both in-app views. |
+| `GET /doctor/consultations` | Current doctor login only. Return active exchanges for the exact verified credential. |
+| `POST /doctor/consultations/{id}/reply` | Current verified recipient only. Accept one reply of up to 1,600 characters. |
 | `POST /doctor/preview` | Match the elder’s submitted phone and code. Review the returned doctor identity and send its `id` as `credential_id` with consent. |
 | `POST /doctor/consent`, `DELETE /doctor/consent/{share_id}` | Elders can approve a matching phone and code with `approve: true` or revoke access. Choose `vital_kinds` and `access_days`. Optional `include_doses` and `allow_pdf` each default to false. |
 | `GET /doctor/shares/{share_id}/report.pdf?days=7` | Download the approved PDF for 7 (default) or 30 India calendar days. The API checks PDF permission and current access before rendering and again before release. |
@@ -137,6 +141,14 @@ Each plan has a UUID, pharmacy ID, requested quantity, current status, optional 
 All quantities are whole numbers. A stale revision or schedule returns HTTP 409. Read the current record before deciding whether to retry. Editing the name, dosage or archiving pauses counting until a new physical count. Every newly accepted `TAKEN` slot after the last physical count decrements stock in the sync transaction. Duplicate confirmations, older offline entries and snoozes have no effect. Counts never fall below zero.
 
 Coverage is the ceiling of seven times complete doses divided by weekly scheduled doses. Calculations use distinct selected weekdays and all daily reminder times. New or worsening low supply, three-day refill and insufficient supply states enqueue private notices. Only the latest relevant warning remains eligible. Before delivery the API checks the medication, notice identifier, original link and caregiver quiet hours. FCM sends only an opaque ID. A ten-minute delivery window is independent of the in-app warning, which persists while the condition holds. Stock events follow other inbox events so they do not displace urgent alerts.
+
+### Written consultations
+
+Migration `0015` adds `consultations`. SQLite preview creates the table on startup. Apply Alembic migrations to PostgreSQL before updating the API.
+
+An elder previews the doctor using `POST /doctor/preview`. The consultation request includes the same `phone`, eight-digit `code`, the verified `credential_id`, explicit `approve: true`, a nonblank `question` of up to 800 characters and an optional `medicines` list. Each of up to 50 entries carries a name, dose in `dosage` and a Boolean `proposed` flag. These are patient-entered snapshots. The service never adds other schedule data. The doctor sees the elder’s name and approved content.
+
+The transaction consumes the single-use invitation without creating a vitals grant. The doctor’s dashboard gets a `pending_consultations` count when positive. Reading or replying requires current verification and access within seven days of submission, capped by credential expiry. A repeated identical reply is idempotent. A different second reply returns 409. An unanswered or completed exchange remains in the elder’s own history until removed. Removing it deletes both in-app copies. No message content is sent to notifications, DocTrace, DailyMed or the PDF renderer.
 
 ### Vitals and doctor consent
 

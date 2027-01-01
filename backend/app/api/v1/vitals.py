@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import AwareDatetime, Field, StrictBool, model_validator
-from sqlalchemy import delete, select, tuple_, update
+from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.credentials import Credential, identity, verified
@@ -16,7 +16,15 @@ from app.core.auth import Current, DoctorPhone, limiter
 from app.core.config import IST, utcnow
 from app.core.db import DB, lock_writes
 from app.core.doctor_pdf import render_report
-from app.models.tables import DoctorActivity, DoctorShare, DoseLog, Medication, User, Vital
+from app.models.tables import (
+    Consultation,
+    DoctorActivity,
+    DoctorShare,
+    DoseLog,
+    Medication,
+    User,
+    Vital,
+)
 from app.schemas.dto import Payload, Phone
 
 router = APIRouter(tags=["Vitals and doctor consent"])
@@ -345,7 +353,20 @@ async def shared(phone: DoctorPhone, db: DB):
         .join(Credential, Credential.id == DoctorShare.credential_id)
         .where(DoctorShare.phone == phone, *active())
     )
-    return {"shares": [dict(row._mapping) for row in rows]}
+    pending = await db.scalar(
+        select(func.count(Consultation.id))
+        .join(Credential)
+        .where(
+            Credential.phone == phone,
+            *verified(),
+            Consultation.expires_at > utcnow(),
+            Consultation.answered_at.is_(None),
+        )
+    )
+    result = {"shares": [dict(row._mapping) for row in rows]}
+    if pending:
+        result["pending_consultations"] = pending
+    return result
 
 
 @router.get("/doctor/shares/{share_id}")

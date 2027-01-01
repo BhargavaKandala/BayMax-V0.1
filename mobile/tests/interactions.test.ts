@@ -12,8 +12,8 @@ import {
   syncedScreen,
 } from '../src/services/interactions';
 
-test('125 unique listed pairs work in either order. Ambiguous combinations stay unmatched', () => {
-  assert.equal(pairs.length, 125);
+test('252 unique listed pairs work in either order. Ambiguous combinations stay unmatched', () => {
+  assert.equal(pairs.length, 252);
   const keys = new Set<string>();
   for (const p of pairs) {
     assert.notEqual(p.drug, p.partner);
@@ -33,9 +33,28 @@ test('125 unique listed pairs work in either order. Ambiguous combinations stay 
     );
     const record = data.sources[p.drug as keyof typeof data.sources];
     assert.ok(Object.hasOwn(record.sections, p.section));
-    for (const lang of languages) assert.ok(tr(lang.code, p.effect as Key));
+    for (const lang of languages) {
+      const effect = tr(lang.code, p.effect as Key, { drug: p.drug, partner: p.partner });
+      assert.ok(effect && !effect.includes('{'));
+    }
   }
-  assert.equal(keys.size, 125);
+  assert.equal(keys.size, 252);
+  assert.equal(Object.keys(data.sources).length, 14);
+  assert.deepEqual(
+    ['contra', 'avoid', 'review'].map((level) => pairs.filter((p) => p.level === level).length),
+    [22, 33, 197],
+  );
+});
+
+test('expanded pairs respect label exceptions and the direction of exposure changes', () => {
+  assert.equal(screen(['Apixaban', 'Clarithromycin']).warnings.length, 0);
+  assert.equal(screen(['Apixaban', 'Rifampicin']).warnings[0].level, 'avoid');
+  assert.equal(screen(['Sertraline hydrochloride', 'Linezolid']).warnings[0].level, 'contra');
+  assert.equal(screen(['Amiodarone', 'Warfarin']).warnings[0].effect, 'ddiBleed');
+  assert.equal(screen(['Spironolactone', 'Trimethoprim']).warnings[0].effect, 'ddiPotassium');
+  assert.equal(screen(['Sertraline', 'Cimetidine']).warnings.length, 0);
+  assert.equal(screen(['Phenytoin', 'Digoxin']).warnings[0].effect, 'ddiLower');
+  assert.equal(screen(['Phenytoin', 'Sertraline']).warnings[0].effect, 'ddiExposure');
 });
 
 test('whole ingredient aliases and simple strengths only', () => {
@@ -74,6 +93,7 @@ test('triage follows labels, separates precautions and never infers drug classes
       ['avoid', 'ddiPlatelet'],
       ['review', 'ddiBleed'],
       ['review', 'ddiBleed'],
+      ['review', 'ddiWarfarin'],
     ],
   );
   assert.equal(screen(['Clarithromycin', 'Rivaroxaban']).warnings.length, 0);

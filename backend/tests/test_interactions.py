@@ -23,7 +23,7 @@ def test_all_named_pairs_and_unknown_names():
                 }
             assert check_interactions([drug, partner + " + Other"])["pairs"] == []
             count += 1
-    assert count == 125
+    assert count == 252
     for alias, expected in data["aliases"].items():
         assert ingredient(alias) == expected
     assert check_interactions(["Warfarin sodium", "Aspirin", "Aspirin cream", "X"]) == {

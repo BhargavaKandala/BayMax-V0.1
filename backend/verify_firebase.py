@@ -316,6 +316,25 @@ async def doctor_access(api, elder, phone, token):
     activity = (await api.get("doctor/activity", headers=elder)).json()["items"]
     assert [item["event"] for item in activity[:4]] == ["REVOKED", "VIEW", "PDF_OFF", "PDF"]
     print("Passed doctor sign-in isolation, PDF consent, access history and revocation.")
+    code = (await api.post("doctor/code", headers=viewer)).json()["code"]
+    asked = await api.post(
+        "consultations",
+        headers=elder,
+        json=dict(phone=phone, code=code, approve=True, credential_id=cid, question="Sample question"),
+    )
+    asked.raise_for_status()
+    consultation = asked.json()["id"]
+    inbox = (await api.get("doctor/consultations", headers=viewer)).json()["items"]
+    assert inbox[0]["id"] == consultation and not inbox[0]["medicines"]
+    assert not (await api.get("doctor/shares", headers=viewer)).json()["shares"]
+    reply = await api.post(
+        f"doctor/consultations/{consultation}/reply", headers=viewer, json={"reply": "Sample reply"}
+    )
+    reply.raise_for_status()
+    assert (await api.get("consultations", headers=elder)).json()["items"][0]["reply"] == "Sample reply"
+    await api.delete(f"consultations/{consultation}", headers=elder)
+    assert not (await api.get("doctor/consultations", headers=viewer)).json()["items"]
+    print("Passed private consultation, reply and removal without vitals access.")
 
 
 async def check():

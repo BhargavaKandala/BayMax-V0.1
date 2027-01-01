@@ -18,6 +18,7 @@ import { nextReminder, overlaps, suggestions, weekdays } from './services/schedu
 import { ScheduleSummary } from './ScheduleHistory';
 import { checkDraft, ingredient, interactionNames } from './services/interactions';
 import { Findings } from './Interactions';
+import { ConsultationSheet } from './Consultations';
 import { stamp } from './Vitals';
 
 type Props = {
@@ -46,7 +47,7 @@ export default function MedicineForm(props: Props) {
 }
 
 function Editor({ elderId, initial, onDone, onCancel }: Props) {
-  const { t, family } = useApp();
+  const { t, family, user, demo, step } = useApp();
   const size = family ? sizes.family : sizes.elder;
   const [name, setName] = useState(initial?.name ?? '');
   const [dosage, setDosage] = useState(initial?.dosage ?? '');
@@ -54,7 +55,7 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
   const [daily, setDaily] = useState(initial?.frequency_type !== 'SPECIFIC_DAYS');
   const [days, setDays] = useState(daily ? ([] as number[]) : initial!.days_of_week);
   const [times, setTimes] = useState(initial?.reminder_times ?? ['']);
-  const [sheet, setSheet] = useState<'food' | 'archive' | 'review' | null>(null);
+  const [sheet, setSheet] = useState<'food' | 'archive' | 'review' | 'consult' | null>(null);
   const [suggesting, suggest] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<'error' | 'scheduleChanged' | null>(null);
@@ -316,6 +317,7 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
           ))}
         </Sheet>
       )}
+      {sheet === 'consult' && <ConsultationSheet draft={draft} close={() => setSheet('review')} />}
       {review && (
         <Sheet
           key={needsReview ? 'warning' : 'schedule'}
@@ -325,6 +327,9 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
           {needsReview ? (
             <>
               <Findings result={findings} />
+              {!step && !demo && user?.role === 'ELDER' && user.id === elderId && (
+                <Button title={t('consultAsk')} kind="outline" onPress={() => setSheet('consult')} />
+              )}
               <Button title={t('ddiRead')} onPress={() => acknowledge(signature)} />
             </>
           ) : (

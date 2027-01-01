@@ -1,5 +1,5 @@
 {
-  "edition": "2027-01-01.1",
+  "edition": "2027-01-01.2",
   "sources": {
     "Simvastatin": {
       "id": "8f55d5de-5a4f-4a39-8c84-c53976dd6af9",
@@ -17,7 +17,8 @@
       "date": "20260102",
       "approval": "NDA021447",
       "sections": {
-        "7.1": "0ce8eb7f2ea6969f8971cfb70cfa3dee32b17509d1b4a76316c10a6a1337e4d8"
+        "7.1": "0ce8eb7f2ea6969f8971cfb70cfa3dee32b17509d1b4a76316c10a6a1337e4d8",
+        "7.2": "99e7acd75c8e501b6a102c1156bdf6db33ca84322dc4afce2f5bdf8474e0def7"
       }
     },
     "Febuxostat": {
@@ -29,13 +30,23 @@
         "7.1": "771fef7ac369433821b1e7a9856190b5e31fb908a7ed6f481ec2f333f642b078"
       }
     },
+    "Sertraline": {
+      "id": "fda754f6-d0f3-4dce-a17a-927d64f912f7",
+      "version": 7,
+      "date": "20230808",
+      "approval": "NDA019839",
+      "sections": {
+        "7.1": "cfa6d42e03fc7a9e878fc6ebf7cbddf3416c0b21a37bcd6bf0e292ea802008fa"
+      }
+    },
     "Clopidogrel": {
       "id": "de8b0b67-eb25-4684-83b5-7ad785314227",
       "version": 5,
       "date": "20250530",
       "approval": "NDA020839",
       "sections": {
-        "7.2": "91b0a5a7494e46884eb49bf9e26f4ee7a4f9e45d55c4a5ae897d0d62a128d30a"
+        "7.2": "91b0a5a7494e46884eb49bf9e26f4ee7a4f9e45d55c4a5ae897d0d62a128d30a",
+        "7.8": "219fa88685a5f5f991ae306c738f4bdaa104e17e1633ff737e77ab7bd964c090"
       }
     },
     "Rivaroxaban": {
@@ -49,13 +60,34 @@
         "7.4": "33cd34ecd4910c0deec8020988db421fdcc2365dce7d1852d91da3f7fac33a06"
       }
     },
+    "Apixaban": {
+      "id": "7be1f4c1-bb2f-4ded-ae9a-515d2a22f93e",
+      "version": 5,
+      "date": "20261228",
+      "approval": "NDA202155",
+      "sections": {
+        "7.2": "cfe5d8e370511d1dc4ad6668de3b3b1026b0b886c68b6f130152f89a8c558903",
+        "7.1": "6727a75c54bead5fdf8889e02d60a59d8ca8b83d907584668d19e739ebf6c7e9",
+        "7.3": "7fab1cb23f4ae8755f2e8388d07a80c9bbffa87ae709b27e2f601023f14fb91a"
+      }
+    },
+    "Amiodarone": {
+      "id": "4c4ec9b0-13a5-49a8-b57b-b3f64e4316a7",
+      "version": 27,
+      "date": "20250714",
+      "approval": "ANDA075135",
+      "sections": {
+        "7": "b1d5f58a23f9dccae943a9c286ae291cf78e63f9cf49bb211c49fbc10bada59f"
+      }
+    },
     "Warfarin": {
       "id": "ac117f50-8e67-4203-8d97-e53dd0687c20",
       "version": 3,
       "date": "20261103",
       "approval": "ANDA202202",
       "sections": {
-        "7.3": "230812512b6ffbb32c0960ddc98fbda6b14a942cd801c75aa35438906e03396d"
+        "7.3": "230812512b6ffbb32c0960ddc98fbda6b14a942cd801c75aa35438906e03396d",
+        "7.2": "58a0e68a8c4ae53cfd8338d55dc4970fc9f861b9f626fb8d3ca3dbdac1ef6f13"
       }
     },
     "Digoxin": {
@@ -64,7 +96,8 @@
       "date": "20261119",
       "approval": "ANDA077002",
       "sections": {
-        "7.2": "b896fd840aee00591f7ecef945a33122443255a513d76dd5234110ea729c251d"
+        "7.2": "b896fd840aee00591f7ecef945a33122443255a513d76dd5234110ea729c251d",
+        "7.3": "84a2b10f743f65217effb7f64a44167fab98da1d2604bfadee1bbd9a04966839"
       }
     },
     "Lithium": {
@@ -93,6 +126,16 @@
       "sections": {
         "7.1": "854c90b9111f87d9f543810e5c1e33acaff2e79152734c502b005da40a05b34c"
       }
+    },
+    "Spironolactone": {
+      "id": "0fed2822-3a03-4b64-9857-c682fcd462bc",
+      "version": 26,
+      "date": "20261118",
+      "approval": "NDA012151",
+      "sections": {
+        "7.1": "267f62fe62c92e0f48d6a56a6e6c32d26ff63d4bc96dea00cec357b5eb2828cd",
+        "7.2": "4eb3146de1f4a92fa981d3aff8b22b9fea80194e44cdcee56c77561d1cdfe042"
+      }
     }
   },
   "aliases": {
@@ -106,7 +149,15 @@
     "Rifampicin": "Rifampin",
     "Ciclosporin": "Cyclosporine",
     "Frusemide": "Furosemide",
-    "Indometacin": "Indomethacin"
+    "Indometacin": "Indomethacin",
+    "Sertraline hydrochloride": "Sertraline",
+    "Amiodarone hydrochloride": "Amiodarone",
+    "Aciclovir": "Acyclovir",
+    "Phenobarbitone": "Phenobarbital",
+    "Metoprolol succinate": "Metoprolol",
+    "Metoprolol tartrate": "Metoprolol",
+    "Acetylsalicylic acid": "Aspirin",
+    "Ferrous sulphate": "Ferrous sulfate"
   },
   "rules": [
     {
@@ -150,6 +201,28 @@
       ]
     },
     {
+      "drug": "Sertraline",
+      "section": "7.1",
+      "level": "contra",
+      "effect": "ddiSerotonin",
+      "partners": [
+        "Selegiline",
+        "Tranylcypromine",
+        "Isocarboxazid",
+        "Phenelzine",
+        "Linezolid"
+      ]
+    },
+    {
+      "drug": "Sertraline",
+      "section": "7.1",
+      "level": "contra",
+      "effect": "ddiRhythm",
+      "partners": [
+        "Pimozide"
+      ]
+    },
+    {
       "drug": "Clopidogrel",
       "section": "7.2",
       "level": "avoid",
@@ -178,6 +251,72 @@
         "Carbamazepine",
         "Phenytoin",
         "Rifampin"
+      ]
+    },
+    {
+      "drug": "Sertraline",
+      "section": "7.1",
+      "level": "avoid",
+      "effect": "ddiRhythm",
+      "partners": [
+        "Ziprasidone",
+        "Iloperidone",
+        "Chlorpromazine",
+        "Erythromycin",
+        "Moxifloxacin",
+        "Quinidine",
+        "Procainamide",
+        "Amiodarone",
+        "Sotalol",
+        "Methadone",
+        "Mefloquine",
+        "Tacrolimus"
+      ]
+    },
+    {
+      "drug": "Apixaban",
+      "section": "7.2",
+      "level": "avoid",
+      "effect": "ddiApix",
+      "partners": [
+        "Rifampin",
+        "Carbamazepine",
+        "Phenytoin"
+      ]
+    },
+    {
+      "drug": "Tizanidine",
+      "section": "7.2",
+      "level": "avoid",
+      "effect": "ddiPressure",
+      "partners": [
+        "Zileuton",
+        "Amiodarone",
+        "Mexiletine",
+        "Propafenone",
+        "Verapamil",
+        "Cimetidine",
+        "Famotidine",
+        "Acyclovir",
+        "Ticlopidine"
+      ]
+    },
+    {
+      "drug": "Amiodarone",
+      "section": "7",
+      "level": "avoid",
+      "effect": "ddiRhythm",
+      "partners": [
+        "Lithium"
+      ]
+    },
+    {
+      "drug": "Clopidogrel",
+      "section": "7.8",
+      "level": "avoid",
+      "effect": "ddiExposure",
+      "partners": [
+        "Repaglinide"
       ]
     },
     {
@@ -344,6 +483,229 @@
         "Colesevelam",
         "Cholestyramine",
         "Colestipol"
+      ]
+    },
+    {
+      "drug": "Apixaban",
+      "section": "7.1",
+      "level": "review",
+      "effect": "ddiBleed",
+      "partners": [
+        "Ketoconazole",
+        "Itraconazole",
+        "Ritonavir"
+      ]
+    },
+    {
+      "drug": "Apixaban",
+      "section": "7.3",
+      "level": "review",
+      "effect": "ddiBleed",
+      "partners": [
+        "Aspirin",
+        "Clopidogrel"
+      ]
+    },
+    {
+      "drug": "Spironolactone",
+      "section": "7.1",
+      "level": "review",
+      "effect": "ddiPotassium",
+      "partners": [
+        "Trimethoprim"
+      ]
+    },
+    {
+      "drug": "Spironolactone",
+      "section": "7.2",
+      "level": "review",
+      "effect": "ddiLithium",
+      "partners": [
+        "Lithium"
+      ]
+    },
+    {
+      "drug": "Sertraline",
+      "section": "7.1",
+      "level": "review",
+      "effect": "ddiSerotonin",
+      "partners": [
+        "Lithium",
+        "Buspirone",
+        "Tryptophan"
+      ]
+    },
+    {
+      "drug": "Sertraline",
+      "section": "7.1",
+      "level": "review",
+      "effect": "ddiBleed",
+      "partners": [
+        "Aspirin",
+        "Clopidogrel"
+      ]
+    },
+    {
+      "drug": "Sertraline",
+      "section": "7.1",
+      "level": "review",
+      "effect": "ddiExposure",
+      "partners": [
+        "Propafenone",
+        "Flecainide",
+        "Atomoxetine",
+        "Desipramine",
+        "Dextromethorphan",
+        "Metoprolol",
+        "Nebivolol",
+        "Perphenazine",
+        "Tolterodine",
+        "Phenytoin"
+      ]
+    },
+    {
+      "drug": "Amiodarone",
+      "section": "7",
+      "level": "review",
+      "effect": "ddiBleed",
+      "partners": [
+        "Warfarin"
+      ]
+    },
+    {
+      "drug": "Amiodarone",
+      "section": "7",
+      "level": "review",
+      "effect": "ddiSlow",
+      "partners": [
+        "Verapamil",
+        "Diltiazem",
+        "Clonidine",
+        "Ivabradine"
+      ]
+    },
+    {
+      "drug": "Amiodarone",
+      "section": "7",
+      "level": "review",
+      "effect": "ddiExposure",
+      "partners": [
+        "Quinidine",
+        "Procainamide",
+        "Flecainide",
+        "Cyclosporine",
+        "Phenytoin",
+        "Lovastatin",
+        "Atorvastatin"
+      ]
+    },
+    {
+      "drug": "Warfarin",
+      "section": "7.2",
+      "level": "review",
+      "effect": "ddiWarfarin",
+      "partners": [
+        "Capecitabine",
+        "Fluconazole",
+        "Fluvastatin",
+        "Metronidazole",
+        "Voriconazole",
+        "Zafirlukast",
+        "Aprepitant",
+        "Bosentan",
+        "Carbamazepine",
+        "Phenobarbital",
+        "Rifampin",
+        "Acyclovir",
+        "Allopurinol",
+        "Cimetidine",
+        "Ciprofloxacin",
+        "Disulfiram",
+        "Famotidine",
+        "Mexiletine",
+        "Norfloxacin",
+        "Propafenone",
+        "Propranolol",
+        "Terbinafine",
+        "Verapamil",
+        "Phenytoin",
+        "Clarithromycin",
+        "Cyclosporine",
+        "Diltiazem",
+        "Erythromycin",
+        "Isoniazid",
+        "Itraconazole",
+        "Ketoconazole",
+        "Nefazodone",
+        "Posaconazole",
+        "Ritonavir"
+      ]
+    },
+    {
+      "drug": "Digoxin",
+      "section": "7.3",
+      "level": "review",
+      "effect": "ddiSlow",
+      "partners": [
+        "Ivabradine"
+      ]
+    },
+    {
+      "drug": "Digoxin",
+      "section": "7.2",
+      "level": "review",
+      "effect": "ddiLower",
+      "partners": [
+        "Acarbose",
+        "Cholestyramine",
+        "Colestipol",
+        "Metoclopramide",
+        "Miglitol",
+        "Neomycin",
+        "Penicillamine",
+        "Phenytoin",
+        "Rifampin",
+        "Sucralfate",
+        "Sulfasalazine"
+      ]
+    },
+    {
+      "drug": "Lithium",
+      "section": "7.1",
+      "level": "review",
+      "effect": "ddiLower",
+      "partners": [
+        "Acetazolamide",
+        "Theophylline",
+        "Sodium bicarbonate"
+      ]
+    },
+    {
+      "drug": "Lithium",
+      "section": "7.1",
+      "level": "review",
+      "effect": "ddiNeuro",
+      "partners": [
+        "Diltiazem",
+        "Nifedipine",
+        "Verapamil",
+        "Risperidone",
+        "Haloperidol",
+        "Thioridazine",
+        "Fluphenazine",
+        "Chlorpromazine",
+        "Perphenazine",
+        "Clozapine"
+      ]
+    },
+    {
+      "drug": "Levothyroxine",
+      "section": "7.1",
+      "level": "review",
+      "effect": "ddiThyroid",
+      "partners": [
+        "Sucralfate",
+        "Simethicone"
       ]
     }
   ]

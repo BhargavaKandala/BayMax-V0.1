@@ -33,7 +33,7 @@ function Pair({ item }: { item: Warning }) {
       <Label heavy size={21}>
         {item.drug} + {item.partner}
       </Label>
-      <Label>{t(item.effect as Key)}</Label>
+      <Label>{t(item.effect as Key, { drug: item.drug, partner: item.partner })}</Label>
       <Button
         kind="outline"
         title={'DailyMed §' + item.section + ' · v' + source.version}

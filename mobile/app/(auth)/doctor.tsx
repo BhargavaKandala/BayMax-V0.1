@@ -11,6 +11,7 @@ import { C } from '@/theme/tokens';
 
 import { CheckTimes, DoctorApplication, Review } from '@/DoctorApplication';
 import { ApplicationHistory } from '@/ApplicationHistory';
+import { ConsultationButton } from '@/Consultations';
 
 type Grant = { id: string; full_name: string; expires_at: string };
 type Invite = { code: string; expires_at: string };
@@ -18,6 +19,7 @@ type Invite = { code: string; expires_at: string };
 export default function Doctor() {
   const { t, logout, mode } = useApp();
   const [grants, list] = useState<Grant[]>([]);
+  const [questions, count] = useState(0);
   const [active, select] = useState<Grant | null>(null);
   const [report, show] = useState<Report | null>(null);
   const [invite, issue] = useState<Invite | null>(null);
@@ -35,6 +37,7 @@ export default function Doctor() {
         update(null);
         show(null);
         list([]);
+        count(0);
       }
       async function read() {
         if (!alive || pending || AppState.currentState !== 'active') return;
@@ -47,12 +50,13 @@ export default function Doctor() {
             const status = await api<Review>('/doctor/credential');
             const data =
               status.status === 'VERIFIED'
-                ? await api<{ shares: Grant[] }>('/doctor/shares')
-                : { shares: [] };
+                ? await api<{ shares: Grant[]; pending_consultations?: number }>('/doctor/shares')
+                : { shares: [], pending_consultations: 0 };
             if (alive && AppState.currentState === 'active') {
               update(status);
               if (status.status !== 'VERIFIED') issue(null);
               list(data.shares);
+              count(data.pending_consultations ?? 0);
             }
           }
           if (alive) fail(false);
@@ -118,6 +122,7 @@ export default function Doctor() {
                 <Registration doctor={review} />
                 <CheckTimes review={review} />
               </Card>
+              <ConsultationButton doctor pending={questions} />
               {!!grants.length && (
                 <Card tint={C.mint}>
                   <Label heavy size={20}>
