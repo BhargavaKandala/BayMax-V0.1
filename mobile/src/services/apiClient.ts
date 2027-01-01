@@ -43,6 +43,13 @@ export const testCode = firebaseEnabled ? '' : process.env.EXPO_PUBLIC_DEV_OTP;
 export const DEMO_ID = 'demo-on-this-device';
 const host = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
 const base = process.env.EXPO_PUBLIC_API_URL || 'http://' + host + ':8000/api/v1';
+export function videoRoomUrl(ticket: string, lang: Language) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) throw Error('Invalid handoff');
+  const url = Platform.OS === 'web' ? new URL(base, window.location.origin).href : base;
+  if (!/^https:\/\//.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url))
+    throw Error('Secure video origin required');
+  return url.replace(/\/$/, '') + '/video/room#ticket=' + encodeURIComponent(ticket) + '&lang=' + lang;
+}
 export class RequestError extends Error {
   constructor(public status: number) {
     super('HTTP ' + status);

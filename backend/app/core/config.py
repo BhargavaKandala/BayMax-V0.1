@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     firebase_enabled: bool = False
     firebase_project_id: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
     worker_enabled: bool = True
+    video_turn_url: str = Field(
+        default="", pattern=r"^(?:turns?:[a-zA-Z0-9.\-]+:[0-9]{1,5}(?:\?transport=(?:udp|tcp))?)?$"
+    )
+    video_turn_secret: SecretStr | None = None
     doctor_registry_file: str = ""
     doctrace_api_key: SecretStr | None = None
     doctrace_max_attempts: int = Field(default=100, ge=0, le=100)
@@ -32,6 +36,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def check_mode(self) -> Self:
+        if bool(self.video_turn_url) != bool(
+            self.video_turn_secret and self.video_turn_secret.get_secret_value()
+        ):
+            raise ValueError("Configure both VIDEO_TURN_URL and VIDEO_TURN_SECRET or neither")
         if self.doctor_registry_file and self.doctrace_api_key:
             raise ValueError("Configure one doctor registry source")
         if self.dev_otp and self.doctrace_api_key:

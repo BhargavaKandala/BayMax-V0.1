@@ -61,6 +61,12 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /doctor/credential/history` | Read the ten latest applications for the signed-in doctor, including status and the requested correction field. |
 | `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
+| `GET /appointments` | Elder’s appointments and verified doctors’ future openings. |
+| `POST /doctor/appointments`, `GET /doctor/appointments` | Verified doctor publishes a time or reads their own calendar. |
+| `POST /appointments/{id}/book` | Elder reserves or reschedules with explicit approval. |
+| `DELETE /appointments/{id}`, `DELETE /doctor/appointments/{id}?booked=true` | Cancel as the elder or doctor. For an unbooked time the doctor sends `booked=false`. |
+| `POST /appointments/{id}/ticket`, `POST /doctor/appointments/{id}/ticket` | Request a single-use handoff for the current participant. |
+| `GET /video/room`, `POST /video/connect`, `POST /video/signal` | Browser page, ticket exchange and two-person WebRTC signaling. |
 | `POST /consultations`, `GET /consultations` | Elder only. Submit a reviewed question or retrieve personal exchanges, including past replies. |
 | `DELETE /consultations/{id}` | Elder only. Remove the exchange from both in-app views. |
 | `GET /doctor/consultations` | Current doctor login only. Return active exchanges for the exact verified credential. |
@@ -141,6 +147,18 @@ Each plan has a UUID, pharmacy ID, requested quantity, current status, optional 
 All quantities are whole numbers. A stale revision or schedule returns HTTP 409. Read the current record before deciding whether to retry. Editing the name, dosage or archiving pauses counting until a new physical count. Every newly accepted `TAKEN` slot after the last physical count decrements stock in the sync transaction. Duplicate confirmations, older offline entries and snoozes have no effect. Counts never fall below zero.
 
 Coverage is the ceiling of seven times complete doses divided by weekly scheduled doses. Calculations use distinct selected weekdays and all daily reminder times. New or worsening low supply, three-day refill and insufficient supply states enqueue private notices. Only the latest relevant warning remains eligible. Before delivery the API checks the medication, notice identifier, original link and caregiver quiet hours. FCM sends only an opaque ID. A ten-minute delivery window is independent of the in-app warning, which persists while the condition holds. Stock events follow other inbox events so they do not displace urgent alerts.
+
+### Scheduled video visits
+
+Apply migration `0016` for PostgreSQL. The SQLite preview creates `appointments` on startup. Ship `backend/app/video` and `mobile/src/i18n` with the API. Run a single worker for this pilot. Restarting clears in-memory handoffs and sessions. Bookings are stored in the database.
+
+A verified doctor publishes an offset-aware `starts_at` and `approve: true` for a whole minute within the next 14 days. Each free visit lasts 15 minutes and must fit the registration period. Booking requires `approve: true`. To move a booking, include its ID as `replaces` when booking a different time with that doctor. Locks protect both calendars. A failed move preserves the original time. A cancelled slot is retired. Publishing it again creates a new ID. Calendar views include the last seven days, with no scheduled deletion of appointment rows. Cancellation hides the patient name from the doctor.
+
+Either participant can request a ticket from five minutes before the visit until the scheduled end. The browser removes the fragment immediately and sends the one-time ticket as a bearer credential to `connect` after the user agrees to media access. It expires in 90 seconds. A separate session token authenticates `signal`. The doctor sends the offer. The elder answers. The client polls for the other description and rechecks access. Leave, 30 seconds without a heartbeat, registration loss, cancellation or expiry ends the session. Clients close media on leaving or losing access. The API stores no recordings. Keep tokens, request bodies, session descriptions and network addresses out of logs.
+
+Use loopback for the synthetic preview. For remote testing, serve both the app and API over HTTPS, rebuild against the test API and configure an approved [TURN relay](https://webrtc.org/getting-started/turn-server). Set `VIDEO_TURN_URL` (for example `turns:relay.example:5349`) and `VIDEO_TURN_SECRET` together on the server. Configure the matching [coturn shared secret](https://github.com/coturn/coturn/wiki/turnserver) on the relay. Keep it out of client builds and Git. The server generates time-limited credentials per join. With a relay configured the browser uses relay candidates only. With both settings absent, direct connections may reveal network addresses to the other participant and may fail across networks. No third-party relay ships with BayMax.
+
+See the browser requirements for [camera and microphone](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) and [screen sharing](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia). The Android app hands the visit to the system browser. Use the [walkthrough](../docs/wiki/Sprint-20.md) to test both roles.
 
 ### Written consultations
 

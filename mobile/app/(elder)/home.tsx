@@ -3,6 +3,7 @@ import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { Settings, CalendarDays, CheckCircle2, Plus, Sun } from 'lucide-react-native';
 import { Page, Label, Button, Progress, Row, Notice, Card } from '@/ui';
+import { Appointments } from '@/Appointments';
 import { C } from '@/theme/tokens';
 import { useApp, useTick } from '@/state';
 import { dosesForDay, today, listMedications, timeLabel } from '@/db/repository';
@@ -96,6 +97,7 @@ export default function Home() {
       />
       {!demo && !noMeds && <MedicineSupply elderId={user.id} canEdit />}
       <PharmacyButton />
+      {!demo && <Appointments />}
       {!demo && <Button title={t('vitals')} kind="soft" onPress={() => router.push('/vitals')} />}
       {demo && <AlarmPrompt />}
     </Page>

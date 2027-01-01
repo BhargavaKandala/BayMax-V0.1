@@ -27,7 +27,7 @@ Only the elder and the recipient’s verified doctor account can open it. The do
 
 Consultations need a connection. They send a snapshot of the selected details. They grant no access to future changes, vital readings, dose logs or PDF reports. Existing [vitals permissions](Sprint-12.md) are separate. Removing a consultation leaves them unchanged and ending vitals sharing leaves the consultation unchanged. Caregivers cannot open or send these exchanges.
 
-This sprint covers written medication consultations. Video visits, appointment bookings, billing and prescriptions remain outside this pilot.
+This sprint covers written medication consultations. For bookings and video visits see [Sprint 20](Sprint-20.md). Billing and prescriptions remain outside the pilot.
 
 ## GitHub exercise
 

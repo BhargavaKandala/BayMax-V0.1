@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import (
+    appointments,
     auth,
     care_links,
     consultations,
@@ -18,6 +19,7 @@ from app.api.v1 import (
     sos,
     stock,
     sync,
+    video,
     vitals,
     weekly,
 )
@@ -74,6 +76,7 @@ async def health():
 
 
 for module in (
+    appointments,
     auth,
     profiles,
     care_links,
@@ -85,6 +88,7 @@ for module in (
     stock,
     history,
     weekly,
+    video,
     vitals,
     credentials,
 ):

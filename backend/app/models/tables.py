@@ -139,6 +139,19 @@ class DoctorShare(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
+class Appointment(Base):
+    __tablename__ = "appointments"
+    id: Mapped[UUID] = uid()
+    credential_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("doctor_credentials.id", ondelete="CASCADE"), index=True
+    )
+    elder_id: Mapped[UUID | None] = user_ref()
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+    booked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = created()
+
+
 class Consultation(Base):
     __tablename__ = "consultations"
     id: Mapped[UUID] = uid()

@@ -12,6 +12,7 @@ import { C } from '@/theme/tokens';
 import { CheckTimes, DoctorApplication, Review } from '@/DoctorApplication';
 import { ApplicationHistory } from '@/ApplicationHistory';
 import { ConsultationButton } from '@/Consultations';
+import { Appointments } from '@/Appointments';
 
 type Grant = { id: string; full_name: string; expires_at: string };
 type Invite = { code: string; expires_at: string };
@@ -123,6 +124,7 @@ export default function Doctor() {
                 <CheckTimes review={review} />
               </Card>
               <ConsultationButton doctor pending={questions} />
+              <Appointments doctor />
               {!!grants.length && (
                 <Card tint={C.mint}>
                   <Label heavy size={20}>

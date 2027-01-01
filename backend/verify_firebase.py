@@ -335,6 +335,20 @@ async def doctor_access(api, elder, phone, token):
     await api.delete(f"consultations/{consultation}", headers=elder)
     assert not (await api.get("doctor/consultations", headers=viewer)).json()["items"]
     print("Passed private consultation, reply and removal without vitals access.")
+    start = (utcnow() + timedelta(minutes=4)).replace(second=0, microsecond=0)
+    slot = await api.post(
+        "doctor/appointments", headers=viewer, json={"approve": True, "starts_at": start.isoformat()}
+    )
+    slot.raise_for_status()
+    visit = "appointments/" + slot.json()["id"]
+    booked = await api.post(visit + "/book", headers=elder, json={"approve": True})
+    assert booked.json()["can_join"]
+    for prefix, actor in [("", elder), ("doctor/", viewer)]:
+        handoff = await api.post(prefix + visit + "/ticket", headers=actor)
+        assert handoff.is_success
+    assert (await api.delete(visit, headers=elder)).is_success
+    assert (await api.post("doctor/" + visit + "/ticket", headers=viewer)).status_code == 404
+    print("Passed appointment booking, participant handoff and cancellation.")
 
 
 async def check():

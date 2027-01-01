@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <title>BayMax · Video</title>
+    <link rel="stylesheet" href="room.css" />
+    <script defer src="room.js"></script>
+  </head>
+  <body>
+    <header>
+      <span class="brand"
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 21 3.8 13a5.6 5.6 0 1 1 8.2-7.6A5.6 5.6 0 1 1 20.2 13L12 21Z" />
+          <path d="M3 12h5l2-4 3 8 2-4h6" /></svg
+        >BayMax</span
+      >
+      <span id="timer"></span>
+    </header>
+    <main>
+      <section id="intro">
+        <div class="mark">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="5" width="13" height="14" rx="3" />
+            <path d="m15 10 7-4v12l-7-4" />
+          </svg>
+        </div>
+        <h1 id="title">BayMax</h1>
+        <p id="hint" aria-live="polite">Loading…</p>
+        <button id="join" hidden></button>
+        <button id="close" hidden></button>
+      </section>
+      <section id="stage" hidden>
+        <video id="remote" autoplay playsinline></video>
+        <div class="preview">
+          <video id="self" autoplay muted playsinline></video><span id="me"></span>
+        </div>
+        <div id="status" role="status"></div>
+        <button id="sound" hidden></button>
+      </section>
+    </main>
+    <footer id="controls" hidden>
+      <button id="mic">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="2" width="6" height="13" rx="3" />
+          <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></svg
+        ><span></span>
+      </button>
+      <button id="camera">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="5" width="13" height="14" rx="3" />
+          <path d="m15 10 7-4v12l-7-4" /></svg
+        ><span></span>
+      </button>
+      <button id="share" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="3" width="20" height="15" rx="2" />
+          <path d="M8 22h8m-4-4v4m0-8V7m-3 3 3-3 3 3" /></svg
+        ><span></span>
+      </button>
+      <button id="end">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 12c4-6 16-6 20 0v4h-5l-1-4a13 13 0 0 0-8 0l-1 4H2Z" /></svg
+        ><span></span>
+      </button>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,267 @@
+// Real API and two synthetic accounts on the isolated SQLite preview only.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const review = require('./review.cjs');
+const base = 'http://127.0.0.1:8082';
+const languages = {
+  'en-IN': 'English',
+  'hi-IN': 'हिन्दी',
+  'te-IN': 'తెలుగు',
+  'ta-IN': 'தமிழ்',
+  'bn-IN': 'বাংলা',
+  'mr-IN': 'मराठी',
+};
+async function post(path, data, token) {
+  const response = await fetch(base + '/api/v1/' + path, {
+    method: 'POST',
+    body: JSON.stringify(data),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+    },
+  });
+  assert.equal(response.status, 200, path);
+  return response.json();
+}
+
+async function exercise(browser, language, local) {
+  const t = require('../src/i18n/' + language + '.json');
+  const suffix = String(Date.now()).slice(-8);
+  const elder = '96' + suffix,
+    doctor = '97' + suffix;
+  const auth = async (number, doctor_view) =>
+    (await post('auth/verify-otp', { phone_number: '+91' + number, otp: '123456', doctor_view }))
+      .access_token;
+  const token = await auth(elder, false);
+  await post(
+    'profiles/setup',
+    {
+      role: 'ELDER',
+      preferred_language: language,
+      full_name: 'Sample Elder',
+      emergency_contact: '+9193' + suffix,
+    },
+    token,
+  );
+  const application = await post(
+    'doctor/credential',
+    { full_name: 'Sample Doctor', council: 'Demo Council', registration: 'DEMO-' + suffix },
+    await auth(doctor, true),
+  );
+  review(application.id, 'approve');
+  const pages = [],
+    errors = [];
+  const label = (p, value) => p.getByText(value, { exact: true }).filter({ visible: true }).last();
+  const tap = (p, key) => label(p, t[key]).click();
+  const fill = (p, name, value) => p.getByLabel(name, { exact: true }).last().fill(value);
+  const phone = t.phone + '  (+91)';
+  async function login(role, number) {
+    const p = await browser.newPage({ viewport: { width: 360, height: 760 }, serviceWorkers: 'block' });
+    pages.push(p);
+    p.setDefaultTimeout(17000);
+    p.on('pageerror', (err) => errors.push(err.message));
+    p.on('request', (r) => {
+      if (/^https?:/.test(r.url()) && !r.url().startsWith(base + '/')) errors.push('external request');
+    });
+    await p.goto(base);
+    await p.getByRole('radio', { name: local, exact: true }).click();
+    await tap(p, 'continue');
+    await tap(p, role);
+    await fill(p, phone, number);
+    await tap(p, 'sendCode');
+    await fill(p, t.otp, '123456');
+    await tap(p, 'verify');
+    return p;
+  }
+  async function capture(p, name) {
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (language !== 'en-IN' || !process.env.MS_SCREENSHOTS) return;
+    await p.setViewportSize({ width: 430, height: 1120 });
+    await p.screenshot({ path: 'tmp/s20-' + name + '.png', animations: 'disabled' });
+    await p.setViewportSize({ width: 360, height: 760 });
+  }
+
+  // Two independent logins use generated media only. Screen sharing also uses a synthetic stream.
+  async function openRoom(page) {
+    await page.bringToFront();
+    await tap(page, 'visitJoin');
+    const opened = page.context().waitForEvent('page');
+    await tap(page, 'visitLaunch');
+    const room = await opened;
+    room.setDefaultTimeout(20000);
+    room.on('pageerror', (e) => errors.push(e.message));
+    await room.setViewportSize({ width: 390, height: 800 });
+    await label(room, t.callJoin).waitFor();
+    assert.equal(room.url(), base + '/api/v1/video/room');
+    assert.equal(await room.evaluate(() => sessionStorage.getItem('ms.token')), null);
+    assert.ok(await room.evaluate(() => !document.querySelector('#self').srcObject));
+    await capture(room, 'lobby');
+    await room.evaluate(() => {
+      // Supply independent camera and audio tracks to both tabs. No hardware access.
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: async () => {
+          const frame = document.createElement('canvas');
+          frame.width = 640;
+          frame.height = 360;
+          const brush = frame.getContext('2d');
+          const audio = new AudioContext();
+          const sound = audio.createMediaStreamDestination();
+          const silence = audio.createConstantSource();
+          silence.offset.value = 0;
+          silence.connect(sound);
+          silence.start();
+          await audio.resume();
+          const stream = frame.captureStream(10);
+          stream.addTrack(sound.stream.getAudioTracks()[0]);
+          const timer = setInterval(() => {
+            if (!stream.active) {
+              clearInterval(timer);
+              void audio.close();
+              return;
+            }
+            brush.fillStyle = '#1c675f';
+            brush.fillRect(0, 0, 640, 360);
+            brush.fillStyle = '#d1f5ef';
+            brush.fillRect(Math.floor(Date.now() / 8) % 580, 150, 60, 60);
+          }, 100);
+          return stream;
+        },
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = 480;
+      canvas.height = 270;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'teal';
+      ctx.fillRect(0, 0, 480, 270);
+      Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', {
+        value: async () => canvas.captureStream(1),
+      });
+    });
+    await tap(room, 'callJoin');
+    return room;
+  }
+  function india(ms) {
+    return new Date(ms + 330 * 60000).toISOString();
+  }
+  function range(at) {
+    return (
+      india(at).slice(8, 10) +
+      '/' +
+      india(at).slice(5, 7) +
+      ' · ' +
+      india(at).slice(11, 16) +
+      '–' +
+      india(at + 15 * 60000).slice(11, 16) +
+      ' IST'
+    );
+  }
+  try {
+    const d = await login('doctorView', doctor);
+    await tap(d, 'visitTitle');
+    const now = Date.now();
+    const near = Math.floor(now / 60000) * 60000 + 4 * 60000;
+    const later = near + 45 * 60000;
+    for (const when of [near, later]) {
+      await tap(d, 'visitPublish');
+      const target = india(when).slice(0, 10).split('-').reverse().join('/') + ' · IST';
+      if (!(await label(d, target).count())) await tap(d, 'visitNext');
+      await label(d, target).waitFor();
+      await fill(d, t.visitTime, india(when).slice(11, 16));
+      await tap(d, 'visitOffer');
+      await label(d, range(when)).waitFor();
+    }
+    const e = await login('elder', elder);
+    await tap(e, 'visitTitle');
+    await tap(e, 'visitFind');
+    const first = e.getByRole('button', { name: range(later), exact: true }).last();
+    await first.waitFor();
+    await capture(e, 'slots');
+    await first.click();
+    await label(e, t.visitConsent).waitFor();
+    await capture(e, 'booking');
+    await tap(e, 'back');
+    await first.click();
+    await tap(e, 'visitBook');
+    await label(e, t.visitMove).waitFor();
+    await tap(e, 'visitMove');
+    await label(e, range(near)).click();
+    await tap(e, 'visitMove');
+    await label(e, t.visitJoin).waitFor();
+    await capture(e, 'calendar');
+    await d.bringToFront();
+    await tap(d, 'refresh');
+    await label(d, 'Sample Elder').waitFor();
+    const dr = await openRoom(d);
+    await label(dr, t.callWaiting).waitFor();
+    const er = await openRoom(e);
+    for (const room of [dr, er]) {
+      await label(room, t.callLive).waitFor();
+      await room.waitForFunction(() => {
+        const remote = document.querySelector('#remote');
+        return (
+          remote.videoWidth > 0 &&
+          remote.currentTime > 0 &&
+          remote.srcObject.getAudioTracks()[0]?.readyState === 'live'
+        );
+      });
+    }
+    await tap(er, 'callMute');
+    await tap(er, 'callHide');
+    assert.ok(
+      await er.evaluate(() =>
+        document
+          .querySelector('#self')
+          .srcObject.getTracks()
+          .every((x) => !x.enabled),
+      ),
+    );
+    await tap(er, 'callUnmute');
+    await tap(er, 'callShow');
+    await tap(er, 'callShare');
+    await label(er, t.callStop).waitFor();
+    await tap(er, 'callStop');
+    await label(er, t.callShare).waitFor();
+    if (language === 'en-IN') await tap(er, 'callLeave');
+    await e.bringToFront();
+    await tap(e, 'visitCancel');
+    await tap(e, 'visitRemove');
+    await label(e, t.visitCancelled).waitFor();
+    for (const room of [dr, er]) {
+      await label(room, t.callEnded).waitFor();
+      assert.ok(
+        await room.evaluate(
+          () =>
+            !document.querySelector('#self').srcObject && !document.querySelector('#remote').srcObject,
+        ),
+      );
+    }
+    assert.deepEqual(errors, []);
+    console.log(
+      language,
+      'publish, book, reschedule, WebRTC media both ways, controls and teardown passed',
+    );
+  } catch (error) {
+    for (const [i, p] of pages.flatMap((p) => p.context().pages()).entries()) {
+      await p.screenshot({ path: 'tmp/s20-error-' + i + '.png' });
+    }
+    throw error;
+  } finally {
+    for (const page of pages) await page.context().close();
+  }
+}
+async function run() {
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  });
+  try {
+    for (const [lang, name] of Object.entries(languages)) await exercise(browser, lang, name);
+  } finally {
+    await browser.close();
+  }
+}
+run().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
