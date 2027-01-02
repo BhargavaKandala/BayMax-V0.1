@@ -2,9 +2,20 @@ import { NativeModules, Platform } from 'react-native';
 import { get, request } from './apiClient';
 
 export async function downloadReport(share: string, days: 7 | 30) {
-  const token = get('token');
   const filename = 'BayMax-report-' + days + 'd.pdf';
-  const res = await request('/doctor/shares/' + encodeURIComponent(share) + '/report.pdf?days=' + days);
+  return saveCopy('/doctor/shares/' + encodeURIComponent(share) + '/report.pdf?days=' + days, filename);
+}
+
+export function downloadConsultation(id: string, doctor: boolean) {
+  return saveCopy(
+    (doctor ? '/doctor' : '') + '/appointments/' + encodeURIComponent(id) + '/consultation.pdf',
+    'BayMax-consultation.pdf',
+  );
+}
+
+async function saveCopy(path: string, filename: string) {
+  const token = get('token');
+  const res = await request(path);
   if (res.headers.get('content-type')?.split(';')[0] !== 'application/pdf') throw Error('report');
   const blob = await res.blob();
   if (!token || token !== get('token') || !blob.size) throw Error('session');

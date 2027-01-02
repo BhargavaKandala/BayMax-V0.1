@@ -2,10 +2,11 @@
 
 BayMax helps an elder remember medicines and keep family informed. Start with fictional data. The app can record an action while offline. An alert only says the server has no record yet. The family SOS feature requires a connection and a linked recipient. It cannot dispatch emergency services.
 
-**[Sprint tracker](Sprint-tracker.md)** · 4 originally planned · 21 executed through Sprint 21 · [Download CSV](https://github.com/BhargavaKandala/BayMax-V0.1/raw/main/docs/sprint-tracker.csv)
+**[Sprint tracker](Sprint-tracker.md)** · 4 originally planned · 22 executed through Sprint 22 · [Download CSV](https://github.com/BhargavaKandala/BayMax-V0.1/raw/main/docs/sprint-tracker.csv)
 
 | Where to start | What you will do |
 | --- | --- |
+| [Sprint 22](Sprint-22.md) | Review an unsigned pilot prescription, book a follow-up with the same doctor and control PDF downloads. |
 | [Sprint 21](Sprint-21.md) | Check a reminder, join a relayed call and share or remove a doctor-written summary. |
 | [Sprint 20](Sprint-20.md) | Offer a time, book or reschedule a visit and join a private video call. |
 | [Sprint 19](Sprint-19.md) | Check 252 pairs and ask a verified doctor a private question with an optional medicine list. |

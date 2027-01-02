@@ -1,8 +1,8 @@
 # BayMax sprint tracker
 
-**21 development sprints executed through Sprint 21.** The original Med Societe Agile Framework outlined four sprints. Work continued with seventeen more iterations. The two counts overlap. The backlog contains additional features without assigned sprint numbers.
+**22 development sprints executed through Sprint 22.** The original Med Societe Agile Framework outlined four sprints. Work continued with eighteen more iterations. The two counts overlap. The backlog contains additional features without assigned sprint numbers.
 
-[Download the tracker as CSV](https://github.com/BhargavaKandala/BayMax-V0.1/raw/main/docs/sprint-tracker.csv) · [Build and test results](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md) · [Sprint 21 guide](Sprint-21.md)
+[Download the tracker as CSV](https://github.com/BhargavaKandala/BayMax-V0.1/raw/main/docs/sprint-tracker.csv) · [Build and test results](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md) · [Sprint 22 guide](Sprint-22.md)
 
 ## Original plan and actual delivery
 
@@ -39,12 +39,14 @@ Each row records an implemented development iteration. The first repository impo
 | [18 · Drug interaction warnings](Sprint-18.md) | Review 125 selected pairs offline with label references and share synced warnings with a caregiver. | Ten U.S. labels. Clinical review and local coverage remain open. | [84a2787](https://github.com/BhargavaKandala/BayMax-V0.1/commit/84a2787) |
 | [19 · Expanded warnings and doctor consultations](Sprint-19.md) | Check 252 selected pairs and exchange a private question and reply with a verified doctor. | Written consultations only. Clinical validation and physical device tests remain open. | [418f9ca](https://github.com/BhargavaKandala/BayMax-V0.1/commit/418f9ca) |
 | [20 · Video consultations and appointment booking](Sprint-20.md) | Publish free slots, book, reschedule, cancel and join a two-person video visit. | Local browser pilot. Relay and physical phone tests remain open. | [f98d0cc](https://github.com/BhargavaKandala/BayMax-V0.1/commit/f98d0cc) |
-| [21 · Appointment reminders, remote video and visit summaries](Sprint-21.md) | Show ten-minute reminders, relay two-way video and share doctor-written summaries. | Local HTTPS and TURN tests only. Hosted service and physical devices remain open. | [Test history](https://github.com/BhargavaKandala/BayMax-V0.1/commits/main/backend/tests/test_visits.py) |
+| [21 · Appointment reminders, remote video and visit summaries](Sprint-21.md) | Show ten-minute reminders, relay two-way video and share doctor-written summaries. | Local HTTPS and TURN tests only. Hosted service and physical devices remain open. | [ad21ab6](https://github.com/BhargavaKandala/BayMax-V0.1/commit/ad21ab6) |
+| [22 · Digital prescriptions, follow-ups and consultation PDFs](Sprint-22.md) | Review pilot prescriptions, book a return visit and control doctor PDF downloads. | Unsigned pilot records only. No dispensing or automatic schedule changes. | [Test history](https://github.com/BhargavaKandala/BayMax-V0.1/commits/main/backend/tests/test_visit_plans.py) |
 
 ## Open dependencies
 
 - **Drug interactions** need independent clinical review of the [rules and translations](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/mobile/src/data/INTERACTIONS.md) and coverage beyond selected oral medicines.
-- **Consultations** support written questions, scheduled calls and summaries. Relay testing passed locally. Hosted access and real-device reminders need testing. Fees and prescriptions remain in the backlog.
+- **Consultations** support written questions, scheduled calls and summaries. Relay testing passed locally. Hosted access and real-device reminders need testing. Fees remain in the backlog.
+- **Prescriptions** are for fictional profiles. Clinical review, regulatory assessment, signing and pharmacy integration remain open.
 - **DocTrace** requires a provider-issued pilot key before live registration checks. Public service health alone cannot confirm authenticated access.
 - **Firebase** remains on Spark. Real SMS and physical push delivery have separate prerequisites. No billing change was made.
 - **Pharmacies** need an authorized partner feed for automated ordering and live prices.

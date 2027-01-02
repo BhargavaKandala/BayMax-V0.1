@@ -4,7 +4,11 @@ Use synthetic profiles for all development and device checks.
 
 ## Local build results
 
-The API suite passed 127 tests on SQLite and 135 on PostgreSQL 16.16. Both ran 124 common tests. Three SQLite tests checked that upgrading a preview database twice preserves schedules, counts, refill history and open plans. Eleven PostgreSQL tests covered locking for simultaneous care links, duplicate writes, overlapping worker runs, concurrent first dashboard reads, contention for the final DocTrace attempt, competing approval and correction decisions, concurrent refills, simultaneous receipts, competing quote updates, concurrent written consultations, appointment conflicts and competing visit summaries. The PostgreSQL check upgraded a new database through revision 0017, reversed the migrations and reapplied them. All 55 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+The API suite passed 137 tests on SQLite and 146 on PostgreSQL 16.16. Both ran 134 common tests. Three SQLite tests checked that upgrading a preview database twice preserves schedules, counts, refill history and open plans. Twelve PostgreSQL tests covered locking for simultaneous care links, duplicate writes, overlapping worker runs, concurrent first dashboard reads, contention for the final DocTrace attempt, competing approval and correction decisions, concurrent refills, simultaneous receipts, competing quote updates, concurrent written consultations, appointment conflicts, competing visit summaries and competing follow-up bookings. The PostgreSQL check upgraded a new database through revision 0018, reversed the migrations and reapplied them. All 58 mobile tests and the local mobile-to-API integration test passed. The Windows PostgreSQL run used Psycopg 3 because Windows Application Control blocked the asyncpg native extension.
+
+Sprint 22 tested [prescription entry](docs/screens/prescription-form.png), separate approval, duplicate rejection, immutable sharing and [elder review](docs/screens/prescription-received.png). PostgreSQL accepted one of two competing [follow-up choices](docs/screens/prescription-follow.png). Tests covered moving and cancelling a booking, erasure, [doctor PDF consent](docs/screens/prescription-grant.png) and loss of access while the server rendered a PDF. Sample PDF checks included page breaks, multilingual text and unsupported characters.
+
+Two Chrome sessions completed the full Sprint 22 workflow over local HTTPS and TURN in all six languages with fictional data. Each run included two PDF downloads, withdrawal, a follow-up booking and summary removal. Direct video and the family and vitals browser suites also passed. Android file-picker testing on physical devices remains open. The unsigned prescription is for pilot testing only.
 
 Sprint 21 tested private ten-minute [reminders](docs/screens/visit-reminder.png), slot priority, rescheduling, cancellation, two-party connection confirmation and doctor access. The API rejected expired, unapproved, unrelated and conflicting summaries. The PostgreSQL race produced one accepted summary and one conflict. The Firebase emulator confirmed reminder access and empty summary lists before a call. Remote startup checks rejected a missing secure relay route and unsafe settings. Host and HTTPS middleware tests passed.
 
@@ -78,7 +82,7 @@ Chrome checked the history and callback screens at 360 × 740 in all six languag
 
 The [no-cost Firebase check](FIREBASE.md#local-verification-without-sms) signed in two fictional users through the Auth emulator and rejected incorrect codes, a mismatched number, a disabled account, a demo code and mixed proof. The two profiles linked and exchanged an SOS. The test intercepted the SDK send and verified a single message with an opaque event ID, recipient-only retrieval and separate display and human acknowledgements. Simulated Android interfaces covered automatic and manual sign-in, token refresh and stale tokens.
 
-The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 37,265,943 bytes. Its SHA-256 is `04BEF6F44F458BD84886BB9D79EC75D41502EB322D0304D2AFCFA92FD0A72644`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics, PDF export, access history, consent preview, correction requests, application history, selected vital permissions, pill counts, offline pharmacy search, shared refill plans, price comparison, schedule history, drug interaction warnings, written consultations, video appointments, local visit reminders and visit summaries. Neither requests Bluetooth scan or advertising privileges.
+The signed Android pilot for `baymax-3a087` passed the project and certificate checks. The ARM64 APK is 37,274,135 bytes. Its SHA-256 is `6064A767D3E18001C7EDDCEB04887EDF8DF55F4002A843A73B6B043E9A05C04E`. Both APK bundles include the native Bluetooth module, connect permission, registry status, doctor analytics, PDF export, access history, consent preview, correction requests, application history, selected vital permissions, pill counts, offline pharmacy search, shared refill plans, price comparison, schedule history, drug interaction warnings, written consultations, video appointments, local visit reminders, visit summaries, pilot prescriptions, follow-up booking and consultation PDFs. Neither requests Bluetooth scan or advertising privileges.
 
 The [Firebase pilot](FIREBASE.md) has phone sign-in enabled for India. Google accepted the pilot's Auth lookup and FCM validation requests through HTTP v1 and the Admin SDK. The private API rejected a demo code and an invalid token. No real SMS or external notification was sent.
 
@@ -96,12 +100,12 @@ TypeScript, Python lint, the web export and Gradle's Android release build succe
 
 | Check | Verified result |
 | --- | --- |
-| File | `BayMax-Stage1-arm64.apk`, 35,607,266 bytes, below 40 MB |
+| File | `BayMax-Stage1-arm64.apk`, 35,616,274 bytes, below 40 MB |
 | Application | `in.medsociete.companion`, version 0.1.0, ARM64 only, target SDK 36 |
 | Signing | APK Signature Scheme v2 verified with one development signer |
 | Contents | Hermes bundle, local demo, test endpoint, chime audio, offline speech filter and volume handling |
 | Permissions | Notification, exact alarm and boot permissions present. Camera, microphone, overlay, external storage, direct calls and direct SMS permissions absent. |
-| SHA-256 | `8559A9CF8028BA3DEDA89D669DBCD47B7CFC93231E5F83D09C979F5A4D1C6AC8` |
+| SHA-256 | `3C1EE32E7540D41050859DE4A13F5228FD4BF53D1424E58294707BF5FB673402` |
 
 Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A new build may have a different hash. The package has a development signing key, a fixed test code and a local HTTP endpoint. It is for testing with fictional data only.
 
@@ -114,7 +118,7 @@ Run `.\verify-apk.ps1` from the project root with the separate APK beside it. A 
 
 ## Automated checks
 
-From `backend`, use `requirements-dev.txt` and `requirements-firebase.txt` for the full test set. Run `.\.venv\Scripts\python.exe -m pytest -q`. SQLite skips eleven PostgreSQL concurrency tests. Run [the disposable PostgreSQL check](backend/README.md#test-against-postgresql-16) for the full set.
+From `backend`, use `requirements-dev.txt` and `requirements-firebase.txt` for the full test set. Run `.\.venv\Scripts\python.exe -m pytest -q`. SQLite skips twelve PostgreSQL concurrency tests. Run [the disposable PostgreSQL check](backend/README.md#test-against-postgresql-16) for the full set.
 
 From `mobile`, run `npm run typecheck`, `npm test`, and `npm run test:api`. With the local preview running and Chrome installed, run `npm run test:browser`, `npm run test:languages` and `npm run test:escalation`. The browser checks exercise both roles against the actual local API, simulate network loss and an expired session, and verify missed-dose handling. They do not send an SMS, call a person, or contact Firebase.
 
@@ -130,6 +134,7 @@ From `mobile`, run `npm run typecheck`, `npm test`, and `npm run test:api`. With
 8. On a physical phone and compatible test meters, check denied permission, timeout, disconnect, reconnection, timestamps, units, repeated records and cancellation. Compare each preview with the meter. Verify that revoking a registration closes an open report.
 9. On two test phones, book and move a visit. Deny browser camera access, retry and verify sound and video both ways. Check mute, leave, rejoin, expiry and cancellation. Confirm the camera and microphone indicators turn off. Repeat across Wi-Fi and mobile data with an approved relay and HTTPS test API.
 10. Book a visit at least 15 minutes ahead. Confirm a single generic reminder on each locked phone. Test denied permissions, missed sync, cancellation and a reschedule. Check that medication alarms still fire. After a connected visit, share a fictional note and remove it from both accounts.
-11. Measure release APK size, battery use, large text, screen reader order, and foreground and background timing. Verify behavior when notification permission or exact-alarm permission is denied.
+11. Use two test accounts to review a fictional prescription, book and move a follow-up and save a PDF through the Android file picker. Cancel the picker once. Grant access to the original doctor, download and revoke. Verify that a fresh download fails and earlier copies remain on the device.
+12. Measure release APK size, battery use, large text, screen reader order, and foreground and background timing. Verify behavior when notification permission or exact-alarm permission is denied.
 
 Do not use the local test code or sample database in a deployed environment. Deployment still requires HTTPS, secrets management, live database and notification tests, consent and retention review, and an operational plan for failed or delayed alerts.

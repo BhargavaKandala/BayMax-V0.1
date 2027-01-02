@@ -77,8 +77,11 @@ async function exercise(browser, language, local) {
   async function capture(p, name) {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (language !== 'en-IN' || !process.env.MS_SCREENSHOTS) return;
-    await p.setViewportSize({ width: 430, height: 1120 });
-    await p.screenshot({ path: 'tmp/s21-' + name + '.png', animations: 'disabled' });
+    await p.setViewportSize({
+      width: 430,
+      height: ['rx', 'received'].includes(name) ? 2050 : name === 'form' ? 1500 : 1120,
+    });
+    await p.screenshot({ path: 'tmp/s22-' + name + '.png', animations: 'disabled' });
     await p.setViewportSize({ width: 360, height: 760 });
   }
 
@@ -162,7 +165,8 @@ async function exercise(browser, language, local) {
     const now = Date.now();
     const near = Math.floor(now / 60000) * 60000 + 4 * 60000;
     const later = near + 45 * 60000;
-    for (const when of [near, later]) {
+    const follow = near + 86400000;
+    for (const when of [near, later, follow]) {
       await tap(d, 'visitPublish');
       const target = india(when).slice(0, 10).split('-').reverse().join('/') + ' · IST';
       if (!(await label(d, target).count())) await tap(d, 'visitNext');
@@ -270,11 +274,29 @@ async function exercise(browser, language, local) {
       const plan = 'Bring the updated log to the next appointment.';
       await fill(d, t.visitDiscussion, discussion);
       await fill(d, t.visitSteps, plan);
+      await fill(d, t.rxDays, '1');
+      await tap(d, 'rxAdd');
+      for (const [field, value] of Object.entries({
+        medName: 'Sample medicine A',
+        rxStrength: 'Sample strength A',
+        dosage: 'Sample dose A',
+        rxRoute: 'Sample route',
+        frequency: 'Sample frequency',
+        rxDuration: 'Sample course',
+        rxDirections: 'Fictional entry for software testing only.',
+      }))
+        await fill(d, t[field], value);
+      await capture(d, 'form');
+      await tap(d, 'save');
       await tap(d, 'visitPreviewNote');
       await label(d, plan).waitFor();
       await capture(d, 'preview');
       await tap(d, 'back');
       await tap(d, 'visitPreviewNote');
+      assert.ok(await d.getByRole('button', { name: t.visitPublishNote, exact: true }).isDisabled());
+      await tap(d, 'rxCheck');
+      await label(d, t.rxChecked).waitFor();
+      await capture(d, 'rx');
       await tap(d, 'visitPublishNote');
       await label(d, discussion).waitFor();
       await label(d, t.visitWrite).waitFor({ state: 'hidden' });
@@ -282,7 +304,47 @@ async function exercise(browser, language, local) {
       await tap(e, 'visitNotes');
       await label(e, discussion).waitFor();
       await label(e, plan).waitFor();
+      await label(e, 'Sample dose A').waitFor();
       await capture(e, 'received');
+      async function download(page, doctor) {
+        await tap(page, 'downloadPdf');
+        await label(page, t.rxSaveHint).waitFor();
+        const ready = page.waitForEvent('download');
+        await tap(page, 'save');
+        const file = await ready;
+        assert.equal(file.suggestedFilename(), 'BayMax-consultation.pdf');
+        assert.equal(await file.failure(), null);
+        const bytes = require('node:fs').readFileSync(await file.path());
+        assert.equal(bytes.subarray(0, 4).toString(), '%PDF');
+        if (language === 'en-IN' && process.env.MS_SCREENSHOTS && !doctor) {
+          await file.saveAs('output/pdf/BayMax-Sprint22-sample.pdf');
+        }
+        await label(page, discussion).waitFor();
+      }
+      await download(e, false);
+      assert.equal(await label(d, t.downloadPdf).count(), 0);
+      await tap(e, 'rxAllow');
+      await label(e, t.rxAllowHint).waitFor();
+      await capture(e, 'grant');
+      await tap(e, 'approveShare');
+      await label(e, t.rxStop).waitFor();
+      await d.bringToFront();
+      await tap(d, 'refresh');
+      await download(d, true);
+      await e.bringToFront();
+      await tap(e, 'rxStop');
+      await tap(e, 'stopPdf');
+      await label(e, t.rxAllow).waitFor();
+      await tap(e, 'rxBook');
+      await label(e, range(follow)).waitFor();
+      await capture(e, 'follow');
+      await label(e, range(follow)).click();
+      await tap(e, 'rxBook');
+      await label(e, t.visitMove).waitFor();
+      await label(e, range(follow)).waitFor();
+      await tap(e, 'visitNotes');
+      await label(e, discussion).waitFor();
+      assert.equal(await label(e, t.rxBook).count(), 0);
       await tap(e, 'visitRemoveNote');
       await tap(e, 'visitErase');
       await label(e, t.visitNoNotes).waitFor();
@@ -295,11 +357,13 @@ async function exercise(browser, language, local) {
       language,
       'booking, reminder, WebRTC media, controls, teardown',
       pin ? 'TURN both ways' : 'direct',
-      notes ? 'and private summary passed' : 'and cancellation passed',
+      notes
+        ? 'prescription, two PDF downloads, consent, follow-up and erasure passed'
+        : 'and cancellation passed',
     );
   } catch (error) {
     for (const [i, p] of pages.flatMap((p) => p.context().pages()).entries()) {
-      await p.screenshot({ path: 'tmp/s21-error-' + i + '.png' });
+      await p.screenshot({ path: 'tmp/s22-error-' + i + '.png' });
     }
     throw error;
   } finally {

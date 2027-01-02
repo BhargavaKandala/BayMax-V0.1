@@ -164,6 +164,20 @@ class VisitRecord(Base):
     removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
+class VisitPlan(Base):
+    __tablename__ = "visit_plans"
+    appointment_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("visit_records.appointment_id", ondelete="CASCADE"), primary_key=True
+    )
+    patient: Mapped[str] = mapped_column(sa.String(200))
+    medicines: Mapped[list[dict]] = mapped_column(json_column, default=list)
+    review_days: Mapped[int | None] = mapped_column(sa.Integer)
+    next_id: Mapped[UUID | None] = mapped_column(
+        sa.ForeignKey("appointments.id", ondelete="SET NULL"), unique=True
+    )
+    allow_pdf: Mapped[bool] = mapped_column(default=False)
+
+
 class Consultation(Base):
     __tablename__ = "consultations"
     id: Mapped[UUID] = uid()

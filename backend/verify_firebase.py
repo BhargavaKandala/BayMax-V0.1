@@ -343,16 +343,61 @@ async def doctor_access(api, elder, phone, token):
     visit = "appointments/" + slot.json()["id"]
     booked = await api.post(visit + "/book", headers=elder, json={"approve": True})
     assert booked.json()["can_join"]
+    seats = []
     for prefix, actor in [("", elder), ("doctor/", viewer)]:
         reminders = await api.get(prefix + "appointments/reminders", headers=actor)
         assert reminders.json()["items"][0]["id"] == slot.json()["id"]
         assert (await api.get(prefix + "appointments/summaries", headers=actor)).json()["items"] == []
         handoff = await api.post(prefix + visit + "/ticket", headers=actor)
         assert handoff.is_success
-    assert (await api.delete(visit, headers=elder)).is_success
+        connection = await api.post(
+            "video/connect", headers={"Authorization": "Bearer " + handoff.json()["ticket"]}
+        )
+        seats.append({"Authorization": "Bearer " + connection.json()["session"]})
+    for seat, action in [(1, "offer"), (0, "answer"), (1, "connected"), (0, "connected"), (1, "leave")]:
+        data = {"action": action}
+        if action in ("offer", "answer"):
+            data["sdp"] = "synthetic"
+        assert (await api.post("video/signal", headers=seats[seat], json=data)).is_success
+    plan = {
+        "discussion": "Demo",
+        "approve": True,
+        "review_days": 1,
+        "approve_prescription": True,
+        "prescription": [
+            dict(
+                name="Sample A",
+                strength="sample",
+                dose="sample",
+                route="sample",
+                frequency="sample",
+                duration="sample",
+            )
+        ],
+    }
+    assert (await api.post("doctor/" + visit + "/summary", headers=viewer, json=plan)).is_success
+    pdf = visit + "/consultation.pdf"
+    assert (await api.get(pdf, headers=elder)).content.startswith(b"%PDF")
+    assert (await api.get("doctor/" + pdf, headers=viewer)).status_code == 404
+    assert (await api.post(visit + "/pdf-access", headers=elder, json={"allow": True})).is_success
+    assert (await api.get("doctor/" + pdf, headers=viewer)).is_success
+    later = await api.post(
+        "doctor/appointments",
+        headers=viewer,
+        json={"approve": True, "starts_at": (start + timedelta(minutes=45)).isoformat()},
+    )
+    follow = "appointments/" + later.json()["id"]
+    assert (
+        await api.post(
+            follow + "/book", headers=elder, json={"approve": True, "follow_up_of": slot.json()["id"]}
+        )
+    ).is_success
+    assert (await api.delete(follow, headers=elder)).is_success
+    assert (await api.delete(visit + "/summary", headers=elder)).is_success
+    assert (await api.get(pdf, headers=elder)).status_code == 404
     assert (await api.post("doctor/" + visit + "/ticket", headers=viewer)).status_code == 404
     assert (await api.get("appointments/reminders", headers=elder)).json()["items"] == []
-    print("Passed booking, reminders, summary isolation, participant handoff and cancellation.")
+    print("Passed booking, reminders, private prescription, PDF consent, follow-up and erasure.")
 
 
 async def check():

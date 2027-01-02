@@ -4,8 +4,8 @@ from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import Field, StrictBool
-from sqlalchemy import select
+from pydantic import Field, StrictBool, model_validator
+from sqlalchemy import delete, select
 
 from app.api.v1 import video
 from app.api.v1.appointments import DURATION, EARLY, doctor_info
@@ -14,7 +14,7 @@ from app.api.v1.vitals import elder
 from app.core.auth import Current, DoctorPhone
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
-from app.models.tables import Appointment, User, VisitRecord
+from app.models.tables import Appointment, User, VisitPlan, VisitRecord
 from app.schemas.dto import Payload
 
 router = APIRouter(tags=["Visit reminders and summaries"])
@@ -22,10 +22,32 @@ WINDOW = timedelta(days=7)
 NOTICE = timedelta(minutes=10)
 
 
+class PrescriptionItem(Payload):
+    name: str = Field(min_length=1, max_length=120)
+    strength: str = Field(min_length=1, max_length=60)
+    dose: str = Field(min_length=1, max_length=60)
+    route: str = Field(min_length=1, max_length=60)
+    frequency: str = Field(min_length=1, max_length=100)
+    duration: str = Field(min_length=1, max_length=80)
+    instructions: str = Field(default="", max_length=240)
+
+
 class Note(Payload):
     discussion: str = Field(min_length=1, max_length=1600)
     follow_up: str = Field(default="", max_length=800)
     approve: StrictBool
+    prescription: list[PrescriptionItem] = Field(default_factory=list, max_length=8)
+    approve_prescription: StrictBool = False
+    review_days: int | None = Field(default=None, strict=True, ge=1, le=90)
+
+    @model_validator(mode="after")
+    def review(self):
+        if bool(self.prescription) != self.approve_prescription:
+            raise ValueError("Review the pilot prescription separately")
+        names = {" ".join(m.name.casefold().split()) for m in self.prescription}
+        if len(names) != len(self.prescription):
+            raise ValueError("Review duplicate entries")
+        return self
 
 
 async def reminders(db, owner):
@@ -70,8 +92,28 @@ async def schedule(phone: DoctorPhone, db: DB):
     return await reminders(db, Credential.phone == phone)
 
 
-def note(record):
-    return dict(discussion=record.discussion, follow_up=record.follow_up, shared_at=record.shared_at)
+def note(record, plan=None, next_time=None):
+    return dict(
+        discussion=record.discussion,
+        follow_up=record.follow_up,
+        shared_at=record.shared_at,
+        prescription=plan.medicines if plan else [],
+        review_days=plan.review_days if plan else None,
+        allow_pdf=bool(plan and plan.allow_pdf),
+        next_time=next_time,
+    )
+
+
+async def plans(db, rows):
+    ids = [r.appointment_id for r, _, _ in rows if r.shared_at]
+    if not ids:
+        return {}
+    details = await db.execute(
+        select(VisitPlan, Appointment.starts_at)
+        .outerjoin(Appointment, Appointment.id == VisitPlan.next_id)
+        .where(VisitPlan.appointment_id.in_(ids))
+    )
+    return {p.appointment_id: (p, t) for p, t in details}
 
 
 @router.get("/appointments/summaries")
@@ -88,9 +130,24 @@ async def received(actor: Current, db: DB):
         )
         .order_by(VisitRecord.shared_at.desc())
     )
+    rows = rows.all()
+    extras = await plans(db, rows)
+    active = set(
+        await db.scalars(
+            select(Credential.id).where(Credential.id.in_({c.id for _, _, c in rows}), *verified())
+        )
+    )
+    cutoff = utcnow() - WINDOW
     return {
         "items": [
-            dict(id=a.id, starts_at=a.starts_at, doctor=doctor_info(c), summary=note(r))
+            dict(
+                id=a.id,
+                starts_at=a.starts_at,
+                doctor=doctor_info(c),
+                can_allow_pdf=c.id in active and r.connected_at > cutoff,
+                can_follow_up=c.id in active,
+                summary=note(r, *extras.get(a.id, ())),
+            )
             for r, a, c in rows
         ]
     }
@@ -122,9 +179,16 @@ async def reviewed(phone: DoctorPhone, db: DB):
         .where(*writable(phone))
         .order_by(VisitRecord.connected_at.desc())
     )
+    rows = rows.all()
+    extras = await plans(db, rows)
     return {
         "items": [
-            dict(id=a.id, starts_at=a.starts_at, patient=name, summary=note(r) if r.shared_at else None)
+            dict(
+                id=a.id,
+                starts_at=a.starts_at,
+                patient=extras[a.id][0].patient if a.id in extras else name,
+                summary=note(r, *extras.get(a.id, ())) if r.shared_at else None,
+            )
             for r, a, name in rows
             if not ongoing(a.id)
         ]
@@ -145,19 +209,35 @@ async def publish(slot_id: UUID, body: Note, phone: DoctorPhone, db: DB):
     )
     if not record:
         raise HTTPException(404, "Visit unavailable")
+    medicines = [m.model_dump() for m in body.prescription]
     if record.shared_at:
-        if record.discussion != body.discussion or record.follow_up != body.follow_up:
+        plan = await db.get(VisitPlan, slot_id)
+        if (
+            record.discussion != body.discussion
+            or record.follow_up != body.follow_up
+            or (plan.medicines if plan else []) != medicines
+            or (plan.review_days if plan else None) != body.review_days
+        ):
             raise HTTPException(409, "Already shared")
-        return note(record)
+        return note(record, plan)
     video.purge()
     if ongoing(slot_id):
         raise HTTPException(409, "Leave the call before completing this visit")
+    patient = await db.scalar(
+        select(User.full_name)
+        .join(Appointment, Appointment.elder_id == User.id)
+        .where(Appointment.id == slot_id)
+    )
+    plan = VisitPlan(
+        appointment_id=slot_id, patient=patient, medicines=medicines, review_days=body.review_days
+    )
+    db.add(plan)
     record.discussion = body.discussion
     record.follow_up = body.follow_up
     record.shared_at = utcnow()
     await db.commit()
     video.close_room(slot_id)
-    return note(record)
+    return note(record, plan)
 
 
 @router.delete("/appointments/{slot_id}/summary")
@@ -179,5 +259,6 @@ async def remove(slot_id: UUID, actor: Current, db: DB):
     if not record.removed_at:
         record.discussion = record.follow_up = None
         record.removed_at = utcnow()
+        await db.execute(delete(VisitPlan).where(VisitPlan.appointment_id == slot_id))
         await db.commit()
     return {"removed": True}

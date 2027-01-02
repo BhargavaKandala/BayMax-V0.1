@@ -5,14 +5,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import AwareDatetime, StrictBool
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.api.v1.credentials import Credential, verified
 from app.api.v1.vitals import elder
 from app.core.auth import Current, DoctorPhone, limiter
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
-from app.models.tables import Appointment, User, VisitRecord
+from app.models.tables import Appointment, User, VisitPlan, VisitRecord
 from app.schemas.dto import Payload
 
 router = APIRouter(tags=["Video appointments"])
@@ -29,6 +29,7 @@ class Publish(Payload):
 class Book(Payload):
     approve: StrictBool
     replaces: UUID | None = None
+    follow_up_of: UUID | None = None
 
 
 def overlap(start):
@@ -148,7 +149,11 @@ async def appointments(actor: Current, db: DB):
 @router.post("/appointments/{slot_id}/book")
 async def book(slot_id: UUID, body: Book, actor: Current, db: DB):
     elder(actor)
-    if not body.approve or slot_id == body.replaces:
+    if (
+        not body.approve
+        or slot_id in (body.replaces, body.follow_up_of)
+        or (body.follow_up_of and body.replaces)
+    ):
         raise HTTPException(422, "Review the appointment before booking")
     limiter.check("book:" + str(actor.id), 20)
     await lock_writes(db)
@@ -168,11 +173,43 @@ async def book(slot_id: UUID, body: Book, actor: Current, db: DB):
     now = utcnow()
     if target.cancelled_at or target.starts_at <= now or target.starts_at + DURATION > c.expires_at:
         raise HTTPException(409, "Slot no longer open")
-    if target.elder_id == actor.id:
-        return summary(target, now)
-    if target.elder_id:
+    if target.elder_id and target.elder_id != actor.id:
         raise HTTPException(409, "Slot no longer open")
     old = None
+    plan = None
+    source = body.follow_up_of
+    if body.replaces:
+        source = await db.scalar(
+            select(VisitPlan.appointment_id).where(VisitPlan.next_id == body.replaces)
+        )
+    if source:
+        parent = await db.scalar(
+            select(Appointment)
+            .join(VisitRecord)
+            .where(
+                Appointment.id == source,
+                Appointment.elder_id == actor.id,
+                Appointment.credential_id == c.id,
+                Appointment.cancelled_at.is_(None),
+                VisitRecord.shared_at.is_not(None),
+                VisitRecord.removed_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if not parent:
+            raise HTTPException(404, "Visit unavailable")
+        if target.starts_at < parent.starts_at + DURATION:
+            raise HTTPException(409, "Choose a time after this visit")
+        plan = await db.get(VisitPlan, source, with_for_update=True)
+        if plan and plan.next_id == target.id and target.elder_id == actor.id:
+            return summary(target, now)
+        if target.elder_id or (plan and plan.next_id != body.replaces):
+            raise HTTPException(409, "Follow-up already booked")
+        if not plan:
+            plan = VisitPlan(appointment_id=source, patient=actor.full_name)
+            db.add(plan)
+    if target.elder_id == actor.id:
+        return summary(target, now)
     if body.replaces:
         old = await db.scalar(
             select(Appointment)
@@ -196,6 +233,8 @@ async def book(slot_id: UUID, body: Book, actor: Current, db: DB):
         raise HTTPException(409, "Overlapping appointment")
     if old:
         old.cancelled_at = now
+    if plan:
+        plan.next_id = target.id
     target.elder_id = actor.id
     target.booked_at = now
     await db.commit()
@@ -214,6 +253,7 @@ async def cancel(db, query, booked):
         if slot.starts_at + DURATION <= utcnow() or bool(slot.elder_id) != booked:
             raise HTTPException(409, "Appointment changed")
         slot.cancelled_at = utcnow()
+        await db.execute(update(VisitPlan).where(VisitPlan.next_id == slot.id).values(next_id=None))
         await db.commit()
     return {"cancelled": True}
 

@@ -61,6 +61,9 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /doctor/credential/history` | Read the ten latest applications for the signed-in doctor, including status and the requested correction field. |
 | `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
+| `POST /appointments/{slot_id}/pdf-access` | The elder grants or withdraws doctor download access for this visit with a boolean `allow`. |
+| `GET /appointments/{slot_id}/consultation.pdf` | Download the signed-in elder’s shared consultation. |
+| `GET /doctor/appointments/{slot_id}/consultation.pdf` | Download a permitted consultation as the original verified doctor. |
 | `GET /appointments/reminders`, `GET /doctor/appointments/reminders` | Return upcoming booked times for this account, with server time, reminder, join and end times. |
 | `GET /appointments/summaries` | Elder reads their own shared notes. |
 | `GET /doctor/appointments/summaries` | Verified doctor retrieves recent connected visits and any notes shared with each recipient. |
@@ -152,6 +155,16 @@ Each plan has a UUID, pharmacy ID, requested quantity, current status, optional 
 All quantities are whole numbers. A stale revision or schedule returns HTTP 409. Read the current record before deciding whether to retry. Editing the name, dosage or archiving pauses counting until a new physical count. Every newly accepted `TAKEN` slot after the last physical count decrements stock in the sync transaction. Duplicate confirmations, older offline entries and snoozes have no effect. Counts never fall below zero.
 
 Coverage is the ceiling of seven times complete doses divided by weekly scheduled doses. Calculations use distinct selected weekdays and all daily reminder times. New or worsening low supply, three-day refill and insufficient supply states enqueue private notices. Only the latest relevant warning remains eligible. Before delivery the API checks the medication, notice identifier, original link and caregiver quiet hours. FCM sends only an opaque ID. A ten-minute delivery window is independent of the in-app warning, which persists while the condition holds. Stock events follow other inbox events so they do not displace urgent alerts.
+
+### Prescriptions, follow-ups and consultation downloads
+
+Migration `0018` adds `visit_plans`. Upgrade PostgreSQL with `alembic upgrade head`. The SQLite preview creates missing tables on startup. Earlier summaries remain readable.
+
+The doctor summary endpoint accepts optional `review_days` (integer 1–90 from the appointment date in India) and `prescription` (up to eight items). Each entry requires `name`, `strength` including the form, `dose`, `route`, `frequency` and `duration`. The `instructions` field is optional. A nonempty list requires both `approve_prescription` and `approve` set to true. The server rejects repeated names after case and whitespace normalization. A shared prescription is immutable. Use fictional data. The unsigned pilot neither validates doses nor changes a medicine schedule.
+
+For a follow-up, send the original visit UUID as `follow_up_of` with `approve: true` to `POST /appointments/{slot_id}/book` for a later opening with the same doctor. Only the original elder can book it. A suggestion alone reserves nothing. Reschedule by passing `replaces` alone with confirmation. Cancellation releases the link. Erasure deletes the plan and leaves an existing booking in place.
+
+The original doctor has no PDF access by default. The elder can allow a download during the seven-day window from first connection. Access requires a current credential and is checked again after rendering. Removing the summary or withdrawing consent cannot recall saved files. The server generates the unsigned PDF in memory. It omits phone numbers, vitals and reminders. Headings are English. Configure `REPORT_FONT` with a font covering the intended scripts. Unsupported text returns HTTP 422 and the in-app record remains readable.
 
 ### Visit reminders and summaries
 

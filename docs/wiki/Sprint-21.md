@@ -21,7 +21,7 @@ Each participant opens the room from their own calendar. On Android the browser 
 1. Choose **Leave visit**. Both browsers must report a connection before BayMax makes the visit eligible. An interrupted session may need up to 30 seconds to clear. A cancelled booking cannot receive a summary.
 2. The verified doctor opens **Video appointments → Visit summaries → Write summary**. Enter what you discussed and optional next steps. Use **Review summary** to check the patient, appointment and wording. **Back** lets you revise the note. Keep the screen open while writing. Drafts are held in memory and cleared on leaving the app or losing access.
 3. **Share and finish visit** sends the final summary and closes the booking. The doctor can share one summary within seven days of the first confirmed connection, while their registration remains valid. Shared text cannot be edited. The doctor’s access ends after that window or when verification lapses.
-4. The elder opens **Video appointments → Visit summaries**. The note stays in this list beyond the calendar’s seven-day history. **Remove summary → Erase for both** clears its text from both accounts. Appointment and removal timestamps remain. Copies saved elsewhere cannot be recalled.
+4. The elder opens **Video appointments → Visit summaries**. The note stays in this list beyond the calendar’s seven-day history. **Remove summary → Erase for both** clears its text from both accounts. Appointment and removal timestamps remain. Copies saved elsewhere cannot be recalled. See [Sprint 22](Sprint-22.md) for pilot prescriptions, follow-ups and PDF access.
 
 | Doctor reviews the recipient and text | Elder reads the shared summary |
 | --- | --- |

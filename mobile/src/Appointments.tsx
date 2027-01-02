@@ -7,9 +7,11 @@ import { syncVisitAlarms } from './services/alarmScheduler';
 import { VisitSummaries } from './VisitSummaries';
 import {
   type Visit,
+  type FollowUp,
   type ReminderList,
   upcoming,
   availableTimes,
+  suggestedDate,
   range,
   visitStart,
 } from './services/appointments';
@@ -51,6 +53,7 @@ function Details({ item }: { item: Visit }) {
 }
 
 function CalendarSheet({
+  initial,
   doctor,
   close,
   notes,
@@ -64,12 +67,14 @@ function CalendarSheet({
   changed: () => void;
   permission: Awaited<ReturnType<typeof syncVisitAlarms>>;
   ask: () => void;
+  initial?: FollowUp;
 }) {
   const { t, lang } = useApp();
   const base = doctor ? '/doctor/appointments' : '/appointments';
   const [data, set] = useState<Calendar | null>(null);
   const [version, refresh] = useState(0);
-  const [panel, show] = useState<Panel>('list');
+  const [panel, show] = useState<Panel>(initial ? 'browse' : 'list');
+  const [follow, link] = useState(initial);
   const [selected, choose] = useState<Visit>();
   const [moving, move] = useState<Visit>();
   const [offset, day] = useState(0);
@@ -84,16 +89,17 @@ function CalendarSheet({
   const list = data?.items ?? [];
   const current = list.filter((item) => item.can_cancel);
   const previous = list.filter((item) => !item.can_cancel).reverse();
-  const groups = availableTimes(data?.openings ?? [], moving);
+  const groups = availableTimes(data?.openings ?? [], moving, Date.now(), follow);
   const titles = {
     list: 'visitTitle',
-    browse: 'visitFind',
+    browse: follow ? 'rxBook' : 'visitFind',
     confirm: 'visitConfirm',
     cancel: 'visitCancel',
     publish: 'visitPublish',
     launch: 'callTitle',
   } as const;
   function home() {
+    link(undefined);
     move(undefined);
     choose(undefined);
     ready('');
@@ -135,6 +141,7 @@ function CalendarSheet({
         set(null);
         choose(undefined);
         ready('');
+        link(undefined);
         move(undefined);
         show('list');
       }
@@ -169,7 +176,11 @@ function CalendarSheet({
           'DELETE',
         );
       } else if (panel === 'confirm' && selected) {
-        await api(base + '/' + selected.id + '/book', { approve: true, replaces: moving?.id });
+        await api(base + '/' + selected.id + '/book', {
+          approve: true,
+          replaces: moving?.id,
+          follow_up_of: follow?.id,
+        });
       } else return;
       const result =
         panel === 'publish' ? 'visitOpen' : panel === 'cancel' ? 'visitCancelled' : 'visitBooked';
@@ -237,6 +248,19 @@ function CalendarSheet({
     >
       {error && <Notice text={t(error)} />}
       {success && (!data || success === 'visitCancelled') && <Notice good text={t(success)} />}
+      {follow && (panel === 'browse' || panel === 'confirm') && (
+        <Card tint={C.soft}>
+          <Label bold>
+            {t('rxOriginal')} · {follow.doctor?.full_name}
+          </Label>
+          <Label size={16}>{stamp(follow.starts_at)}</Label>
+          {!!follow.days && (
+            <Label size={17}>
+              {t('rxSuggested')} · {suggestedDate(follow.starts_at, follow.days)}
+            </Label>
+          )}
+        </Card>
+      )}
       {panel === 'list' && (
         <>
           <Label size={17} color={C.muted}>
@@ -327,6 +351,7 @@ function CalendarSheet({
           <Label color={C.muted} size={17}>
             {t('visitFee')}
           </Label>
+          {!data && !error && <Label>{t('loading')}</Label>}
           {data && !groups.length && <Label>{t('visitNone')}</Label>}
           {groups.map((group) => {
             const doc = group[0].doctor!;
@@ -368,7 +393,7 @@ function CalendarSheet({
           </Card>
           <Label>{t('visitConsent')}</Label>
           <Button
-            title={t(moving ? 'visitMove' : 'visitBook')}
+            title={t(moving ? 'visitMove' : follow ? 'rxBook' : 'visitBook')}
             loading={busy}
             onPress={() => action()}
           />
@@ -407,6 +432,7 @@ function CalendarSheet({
 export function Appointments({ doctor = false }: { doctor?: boolean }) {
   const { t, lang } = useApp();
   const [panel, show] = useState<'calendar' | 'notes'>();
+  const [follow, link] = useState<FollowUp>();
   const [version, refresh] = useState(0);
   const [due, notify] = useState<ReminderList['items'][number]>();
   const [permission, status] = useState<Awaited<ReturnType<typeof syncVisitAlarms>>>(
@@ -462,7 +488,10 @@ export function Appointments({ doctor = false }: { doctor?: boolean }) {
       status('blocked');
     }
   }
-  const close = () => show(undefined);
+  const close = () => {
+    link(undefined);
+    show(undefined);
+  };
   return (
     <>
       {due && (
@@ -484,16 +513,29 @@ export function Appointments({ doctor = false }: { doctor?: boolean }) {
       />
       {panel === 'calendar' && (
         <CalendarSheet
+          initial={follow}
           doctor={doctor}
           close={close}
-          notes={() => show('notes')}
+          notes={() => {
+            link(undefined);
+            show('notes');
+          }}
           changed={changed}
           permission={permission}
           ask={ask}
         />
       )}
       {panel === 'notes' && (
-        <VisitSummaries doctor={doctor} back={() => show('calendar')} close={close} changed={changed} />
+        <VisitSummaries
+          doctor={doctor}
+          back={() => show('calendar')}
+          close={close}
+          changed={changed}
+          book={(v) => {
+            link(v);
+            show('calendar');
+          }}
+        />
       )}
     </>
   );

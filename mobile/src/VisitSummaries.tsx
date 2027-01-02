@@ -1,25 +1,40 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { FileText } from 'lucide-react-native';
+import { FileText, Download, CalendarPlus, Pill } from 'lucide-react-native';
 import { useApp } from './state';
 import { api, RequestError } from './services/apiClient';
-import type { Visit } from './services/appointments';
+import { type Visit, type FollowUp, suggestedDate } from './services/appointments';
+import { downloadConsultation } from './services/report';
+import { EditLine, Prescription } from './Prescription';
+import { reviewDays, type MedicineLine } from './services/prescription';
 import { stamp } from './Vitals';
 import { Button, Card, Field, Label, Notice, Sheet } from './ui';
 import { C } from './theme/tokens';
 import type { Key } from './i18n';
 
 type Entry = Pick<Visit, 'id' | 'doctor' | 'patient' | 'starts_at'> & {
-  summary: null | { discussion: string; follow_up: string; shared_at: string };
+  can_allow_pdf?: boolean;
+  can_follow_up?: boolean;
+  summary: null | {
+    discussion: string;
+    follow_up: string;
+    shared_at: string;
+    prescription: MedicineLine[];
+    review_days: number | null;
+    next_time: string | null;
+    allow_pdf: boolean;
+  };
 };
 
 export function VisitSummaries({
   doctor,
+  book,
   back,
   close,
   changed,
 }: {
   doctor: boolean;
+  book: (v: FollowUp) => void;
   back: () => void;
   close: () => void;
   changed: () => void;
@@ -30,7 +45,23 @@ export function VisitSummaries({
   const [selected, select] = useState('');
   const [text, write] = useState('');
   const [follow, plan] = useState('');
-  const [confirm, review] = useState(false);
+  type Screen = 'compose' | 'line' | 'review' | 'erase' | 'allow' | 'stop' | 'download';
+  const [screen, view] = useState<Screen>('compose');
+  const [rows, medicines] = useState<MedicineLine[]>([]);
+  const [index, choose] = useState(0);
+  const [approved, approve] = useState(false);
+  const [days, interval] = useState('');
+  const dayCount = reviewDays(days);
+  function enter(id: string, next: Screen) {
+    fail(undefined);
+    select(id);
+    view(next);
+  }
+  function edit(i: number) {
+    approve(false);
+    choose(i);
+    view('line');
+  }
   const [error, fail] = useState<Key>();
   const [busy, wait] = useState(false);
   const [version, refresh] = useState(0);
@@ -39,7 +70,10 @@ export function VisitSummaries({
     select('');
     write('');
     plan('');
-    review(false);
+    view('compose');
+    medicines([]);
+    approve(false);
+    interval('');
     fail(undefined);
   }
   useEffect(() => {
@@ -78,16 +112,36 @@ export function VisitSummaries({
     };
   }, [version, base]);
   useEffect(() => {
-    if (selected && items && (!item || (doctor && item.summary))) reset();
-  }, [item, items, selected, doctor]);
+    if (
+      selected &&
+      items &&
+      (!item ||
+        (doctor && item.summary && screen !== 'download') ||
+        (screen === 'download' && doctor && !item?.summary?.allow_pdf))
+    )
+      reset();
+  }, [item, items, selected, doctor, screen]);
   async function save() {
-    if (busy || !item || !confirm) return;
+    if (busy || !item) return;
     wait(true);
     fail(undefined);
     try {
-      const url = base + '/' + item.id + '/summary';
-      if (doctor) await api(url, { discussion: text.trim(), follow_up: follow.trim(), approve: true });
-      else await api(url, undefined, 'DELETE');
+      const url = base + '/' + item.id;
+      if (screen === 'download') {
+        await downloadConsultation(item.id, doctor);
+      } else if (screen === 'allow' || screen === 'stop') {
+        await api(url + '/pdf-access', { allow: screen === 'allow' });
+      } else if (screen === 'review' && doctor && dayCount !== undefined && (!rows.length || approved)) {
+        await api(url + '/summary', {
+          discussion: text.trim(),
+          follow_up: follow.trim(),
+          approve: true,
+          prescription: rows,
+          approve_prescription: rows.length > 0 && approved,
+          review_days: dayCount,
+        });
+      } else if (screen === 'erase' && !doctor) await api(url + '/summary', undefined, 'DELETE');
+      else return;
       reset();
       set(undefined);
       refresh((v) => v + 1);
@@ -97,8 +151,9 @@ export function VisitSummaries({
         reset();
         set(undefined);
         refresh((v) => v + 1);
-        fail('visitChanged');
-      } else fail('error');
+        fail('rxUnavailable');
+      } else if (e instanceof RequestError && e.status === 422 && screen === 'download') fail('rxFont');
+      else fail('error');
     } finally {
       wait(false);
     }
@@ -138,8 +193,8 @@ export function VisitSummaries({
   }
   return (
     <Sheet
-      key={item ? (confirm ? 'confirm' : 'edit') : 'list'}
-      title={t('visitNotes')}
+      key={item ? screen : 'list'}
+      title={t(screen === 'line' ? 'rxTitle' : screen === 'download' ? 'downloadPdf' : 'visitNotes')}
       onClose={() => {
         if (!busy) close();
       }}
@@ -158,6 +213,48 @@ export function VisitSummaries({
               {v.summary ? (
                 <>
                   {note(v.summary.discussion, v.summary.follow_up)}
+                  <Prescription rows={v.summary.prescription ?? []} />
+                  {!!v.summary.review_days && (
+                    <Label bold>
+                      {t('rxSuggested')} · {suggestedDate(v.starts_at, v.summary.review_days)}
+                    </Label>
+                  )}
+                  {v.summary.next_time ? (
+                    <Label bold color={C.teal}>
+                      {t('rxFollow')} · {stamp(v.summary.next_time)}
+                    </Label>
+                  ) : (
+                    !doctor &&
+                    v.can_follow_up && (
+                      <Button
+                        icon={CalendarPlus}
+                        title={t('rxBook')}
+                        onPress={() =>
+                          book({
+                            id: v.id,
+                            doctor: v.doctor,
+                            starts_at: v.starts_at,
+                            days: v.summary!.review_days,
+                          })
+                        }
+                      />
+                    )
+                  )}
+                  {(!doctor || v.summary.allow_pdf) && (
+                    <Button
+                      icon={Download}
+                      title={t('downloadPdf')}
+                      kind="outline"
+                      onPress={() => enter(v.id, 'download')}
+                    />
+                  )}
+                  {!doctor && (v.can_allow_pdf || v.summary.allow_pdf) && (
+                    <Button
+                      kind="outline"
+                      title={t(v.summary.allow_pdf ? 'rxStop' : 'rxAllow')}
+                      onPress={() => enter(v.id, v.summary?.allow_pdf ? 'stop' : 'allow')}
+                    />
+                  )}
                   <Label size={16} color={C.muted}>
                     {t('visitShared')} · {stamp(v.summary.shared_at)}
                   </Label>
@@ -166,14 +263,13 @@ export function VisitSummaries({
                       title={t('visitRemoveNote')}
                       kind="plain"
                       onPress={() => {
-                        select(v.id);
-                        review(true);
+                        enter(v.id, 'erase');
                       }}
                     />
                   )}
                 </>
               ) : (
-                <Button icon={FileText} title={t('visitWrite')} onPress={() => select(v.id)} />
+                <Button icon={FileText} title={t('visitWrite')} onPress={() => enter(v.id, 'compose')} />
               )}
             </Card>
           ))}
@@ -183,16 +279,68 @@ export function VisitSummaries({
         <>
           <Card tint={C.soft}>
             {identity(item)}
-            {doctor && confirm && note(text.trim(), follow.trim())}
+            {screen === 'review' && note(text.trim(), follow.trim())}
+            {screen === 'review' && !!dayCount && (
+              <Label bold>
+                {t('rxSuggested')} · {suggestedDate(item.starts_at, dayCount)}
+              </Label>
+            )}
           </Card>
-          {confirm ? (
+          {screen === 'line' ? (
+            <EditLine
+              rows={rows}
+              index={index}
+              save={(row) => {
+                const next = [...rows];
+                next[index] = row;
+                medicines(next);
+                view('compose');
+              }}
+            />
+          ) : screen === 'review' ? (
             <>
-              <Label>{t(doctor ? 'visitPublishNoteHint' : 'visitEraseHint')}</Label>
+              <Prescription rows={rows} />
+              {!!rows.length && (
+                <Button
+                  title={t(approved ? 'rxChecked' : 'rxCheck')}
+                  kind={approved ? 'outline' : 'primary'}
+                  onPress={() => approve(!approved)}
+                />
+              )}
+              <Label>{t('visitPublishNoteHint')}</Label>
               <Button
-                title={t(doctor ? 'visitPublishNote' : 'visitErase')}
-                kind={doctor ? 'primary' : 'danger'}
-                onPress={save}
+                title={t('visitPublishNote')}
+                disabled={!!rows.length && !approved}
                 loading={busy}
+                onPress={save}
+              />
+            </>
+          ) : screen !== 'compose' ? (
+            <>
+              <Label>
+                {t(
+                  screen === 'download'
+                    ? 'rxSaveHint'
+                    : screen === 'erase'
+                      ? 'rxEraseHint'
+                      : screen === 'allow'
+                        ? 'rxAllowHint'
+                        : 'pdfWarning',
+                )}
+              </Label>
+              <Button
+                title={t(
+                  screen === 'download'
+                    ? 'save'
+                    : screen === 'erase'
+                      ? 'visitErase'
+                      : screen === 'allow'
+                        ? 'approveShare'
+                        : 'stopPdf',
+                )}
+                kind={screen === 'erase' ? 'danger' : 'primary'}
+                loading={busy}
+                onPress={save}
               />
             </>
           ) : (
@@ -211,10 +359,37 @@ export function VisitSummaries({
                 onChangeText={plan}
                 maxLength={800}
               />
+              <Field
+                label={t('rxDays')}
+                keyboardType="number-pad"
+                maxLength={2}
+                value={days}
+                onChangeText={interval}
+              />
+              {dayCount === undefined && <Notice text={t('rxRange')} />}
+              <Prescription
+                rows={rows}
+                edit={edit}
+                remove={(i) => {
+                  medicines(rows.filter((_, n) => n !== i));
+                  approve(false);
+                }}
+              />
+              {rows.length < 8 && (
+                <Button
+                  icon={Pill}
+                  kind="outline"
+                  title={t('rxAdd')}
+                  onPress={() => edit(rows.length)}
+                />
+              )}
               <Button
                 title={t('visitPreviewNote')}
-                disabled={!text.trim()}
-                onPress={() => review(true)}
+                disabled={!text.trim() || dayCount === undefined}
+                onPress={() => {
+                  approve(false);
+                  view('review');
+                }}
               />
             </>
           )}
@@ -226,7 +401,7 @@ export function VisitSummaries({
         disabled={busy}
         onPress={() => {
           if (!item) back();
-          else if (doctor && confirm) review(false);
+          else if (screen === 'review' || screen === 'line') view('compose');
           else reset();
         }}
       />

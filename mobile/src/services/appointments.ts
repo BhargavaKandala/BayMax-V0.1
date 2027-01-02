@@ -39,7 +39,13 @@ export function visitStart(day: string, text: string, now = Date.now()) {
   return new Date(start).toISOString();
 }
 
-export function availableTimes(openings: Visit[], move?: Visit, now = Date.now()) {
+export type FollowUp = Pick<Visit, 'id' | 'doctor' | 'starts_at'> & { days: number | null };
+
+export function suggestedDate(start: string, days: number) {
+  return today(days, Date.parse(start)).split('-').reverse().join('/');
+}
+
+export function availableTimes(openings: Visit[], move?: Visit, now = Date.now(), follow?: FollowUp) {
   const groups = new Map<string, Visit[]>();
   for (const slot of openings) {
     const id = slot.doctor?.id;
@@ -47,7 +53,10 @@ export function availableTimes(openings: Visit[], move?: Visit, now = Date.now()
       !id ||
       slot.status !== 'OPEN' ||
       Date.parse(slot.starts_at) <= now ||
-      (move && move.doctor?.id !== id)
+      (move && move.doctor?.id !== id) ||
+      (follow &&
+        (follow.doctor?.id !== id ||
+          Date.parse(slot.starts_at) < Date.parse(follow.starts_at) + 15 * 60000))
     )
       continue;
     if (!groups.has(id)) groups.set(id, []);
