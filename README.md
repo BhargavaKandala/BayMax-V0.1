@@ -4,11 +4,21 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 20](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-20) · [Sprint tracker](docs/wiki/Sprint-tracker.md) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 21](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-21) · [Sprint tracker](docs/wiki/Sprint-tracker.md) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
+
+## Sprint 21 · Reminders, remote video and summaries
+
+Ten minutes before a synced visit, look for **Upcoming visit** on the elder home screen or doctor dashboard. Android schedules a generic local alert when notification access and capacity allow. Reopen BayMax to sync a change made on another device.
+
+After a connected call ends, open **Video appointments → Visit summaries**. The verified doctor can review and share one note with optional next steps. The elder can read it or erase the text for both accounts. BayMax does not record or transcribe the visit.
+
+The [local HTTPS test](backend/check_relay.py) verified TURN media in both directions. The supplied builds still use loopback. Public hosting and physical-device testing remain open.
+
+[Walkthrough](docs/wiki/Sprint-21.md) · [Deployment guide](deploy/README.md) · [Download the 21-sprint tracker](docs/sprint-tracker.csv)
 
 ## Sprint 20 · Video appointments
 
@@ -16,7 +26,7 @@ Open **Video appointments** after signing in. Verified doctors can offer free 15
 
 The Android app opens the video room in the browser. Camera and microphone access starts after consent. The pilot supports mute, camera controls and screen sharing on compatible browsers. BayMax does not record visits. Use fictional profiles on the local preview. Cross-network deployment and physical phone checks are still open.
 
-[Booking and video guide](docs/wiki/Sprint-20.md) · [Calendar](docs/screens/appointment-calendar.png) · [Download the 20-sprint tracker](docs/sprint-tracker.csv)
+[Booking and video guide](docs/wiki/Sprint-20.md) · [Calendar](docs/screens/appointment-calendar.png)
 
 ## Sprint 19 · Written doctor consultations
 
@@ -143,7 +153,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (35.60 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 20. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (35.61 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 21. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.

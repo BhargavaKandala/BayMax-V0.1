@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
-import { CalendarDays, CalendarPlus, Video } from 'lucide-react-native';
+import { CalendarDays, CalendarPlus, Video, FileText, Bell } from 'lucide-react-native';
 import { useApp } from './state';
-import { api, RequestError, videoRoomUrl } from './services/apiClient';
-import { type Visit, availableTimes, range, visitStart } from './services/appointments';
+import { api, get, RequestError, videoRoomUrl } from './services/apiClient';
+import { syncVisitAlarms } from './services/alarmScheduler';
+import { VisitSummaries } from './VisitSummaries';
+import {
+  type Visit,
+  type ReminderList,
+  upcoming,
+  availableTimes,
+  range,
+  visitStart,
+} from './services/appointments';
 import { today } from './db/domain';
 import { stamp } from './Vitals';
 import { Button, Card, Field, Label, Notice, Row, Sheet } from './ui';
@@ -41,7 +50,21 @@ function Details({ item }: { item: Visit }) {
   );
 }
 
-function CalendarSheet({ doctor, close }: { doctor: boolean; close: () => void }) {
+function CalendarSheet({
+  doctor,
+  close,
+  notes,
+  changed,
+  permission,
+  ask,
+}: {
+  doctor: boolean;
+  close: () => void;
+  notes: () => void;
+  changed: () => void;
+  permission: Awaited<ReturnType<typeof syncVisitAlarms>>;
+  ask: () => void;
+}) {
   const { t, lang } = useApp();
   const base = doctor ? '/doctor/appointments' : '/appointments';
   const [data, set] = useState<Calendar | null>(null);
@@ -153,6 +176,7 @@ function CalendarSheet({ doctor, close }: { doctor: boolean; close: () => void }
       set(null);
       home();
       notice(result);
+      changed();
     } catch (e) {
       fail(
         e instanceof RequestError && [403, 404, 409, 422].includes(e.status) ? 'visitChanged' : 'error',
@@ -231,6 +255,19 @@ function CalendarSheet({ doctor, close }: { doctor: boolean; close: () => void }
           {!data && !error && <Label>{t('loading')}</Label>}
           {data && !current.length && <Label>{t('visitEmpty')}</Label>}
           {current.map(renderVisit)}
+          <Button title={t('visitNotes')} icon={FileText} kind="outline" onPress={notes} />
+          <Label size={16} color={C.muted}>
+            {t(
+              permission === 'browser'
+                ? 'visitInApp'
+                : permission === 'allowed'
+                  ? 'visitNotify'
+                  : 'visitLimited',
+            )}
+          </Label>
+          {permission === 'blocked' && (
+            <Button title={t('visitAllow')} icon={Bell} kind="outline" onPress={ask} />
+          )}
           {!!previous.length && (
             <Button kind="outline" title={t('visitPast')} onPress={() => history((v) => !v)} />
           )}
@@ -368,12 +405,96 @@ function CalendarSheet({ doctor, close }: { doctor: boolean; close: () => void }
 }
 
 export function Appointments({ doctor = false }: { doctor?: boolean }) {
-  const { t } = useApp();
-  const [open, show] = useState(false);
+  const { t, lang } = useApp();
+  const [panel, show] = useState<'calendar' | 'notes'>();
+  const [version, refresh] = useState(0);
+  const [due, notify] = useState<ReminderList['items'][number]>();
+  const [permission, status] = useState<Awaited<ReturnType<typeof syncVisitAlarms>>>(
+    Platform.OS === 'web' ? 'browser' : 'limited',
+  );
+  const base = doctor ? '/doctor/appointments' : '/appointments';
+  const token = get('token');
+  const changed = () => refresh((n) => n + 1);
+  useEffect(() => {
+    if (!token) {
+      notify(undefined);
+      return;
+    }
+    let live = true;
+    let seq = 0;
+    async function read() {
+      if (!token || get('token') !== token || AppState.currentState !== 'active') return;
+      const id = ++seq;
+      try {
+        const data = await api<ReminderList>(base + '/reminders');
+        if (!live || id !== seq || get('token') !== token) return;
+        notify(upcoming(data.items, Date.parse(data.now)));
+        const result = await syncVisitAlarms(data.items, lang, token);
+        if (live && id === seq) status(result);
+      } catch {
+        if (live && id === seq) {
+          notify(undefined);
+          if (Platform.OS !== 'web') status('limited');
+        }
+      }
+    }
+    void read();
+    const timer = setInterval(read, 20000);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void read();
+      else {
+        seq++;
+        notify(undefined);
+      }
+    });
+    return () => {
+      live = false;
+      clearInterval(timer);
+      listener.remove();
+    };
+  }, [base, lang, token, version, panel]);
+  async function ask() {
+    if (!token) return;
+    try {
+      const { items } = await api<ReminderList>(base + '/reminders');
+      status(await syncVisitAlarms(items, lang, token, true));
+    } catch {
+      status('blocked');
+    }
+  }
+  const close = () => show(undefined);
   return (
     <>
-      <Button kind="outline" icon={CalendarDays} title={t('visitTitle')} onPress={() => show(true)} />
-      {open && <CalendarSheet doctor={doctor} close={() => show(false)} />}
+      {due && (
+        <Card tint={C.mint}>
+          <Row>
+            <Bell color={C.teal} size={22} />
+            <Label bold color={C.teal}>
+              {t('visitSoon')}
+            </Label>
+          </Row>
+          <Label>{range(due)}</Label>
+        </Card>
+      )}
+      <Button
+        kind={due ? 'primary' : 'outline'}
+        icon={CalendarDays}
+        title={t('visitTitle')}
+        onPress={() => show('calendar')}
+      />
+      {panel === 'calendar' && (
+        <CalendarSheet
+          doctor={doctor}
+          close={close}
+          notes={() => show('notes')}
+          changed={changed}
+          permission={permission}
+          ask={ask}
+        />
+      )}
+      {panel === 'notes' && (
+        <VisitSummaries doctor={doctor} back={() => show('calendar')} close={close} changed={changed} />
+      )}
     </>
   );
 }

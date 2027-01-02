@@ -7,7 +7,7 @@ A verified doctor can publish a free **15-minute** appointment. An elder can cho
 1. Start the [Windows preview](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/README.md#try-it-on-windows). Use separate browser profiles for the two accounts. On Android use the [USB connection](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/mobile/README.md#connect-the-test-apk-to-the-local-preview). Sign in with an account to see **Video appointments**. The offline demo has no calendar.
 2. As a doctor with a [reviewed registration](Sprint-6.md), open **Video appointments → Offer a time**. Choose a day in the next 14 days, enter a future time using the 24-hour clock and select **Publish free slot**. For a quick test, choose four minutes from now. Signed-in elders can see your name, council, registration and open times.
 3. As the elder, select **Video appointments → Find a time** on the home screen. Check the doctor, date and time. Use **Back** to change your choice or **Confirm booking** to share your name and the appointment time with this doctor. A booking grants no access to medicines, vitals, written questions or reports.
-4. Check **Appointment confirmed** on your calendar. The doctor can use **Refresh** to see the booking. The calendar refreshes while open. There are no appointment reminders in this pilot.
+4. Check **Appointment confirmed** on your calendar. The doctor can use **Refresh** to see the booking. The calendar refreshes while open. [Sprint 21](Sprint-21.md) adds appointment reminders and summaries.
 
 | Find an opening | Review before confirming |
 | --- | --- |
@@ -32,7 +32,7 @@ Before the start, choose **Reschedule** to select another time with the same doc
 
 Two Chrome sessions exchanged generated audio and video tracks in all six languages. BayMax does not record visits. Participants can still capture content with other tools. Direct peer connections can expose network addresses to the other participant.
 
-The packaged build targets a local API. Calls on separate networks may fail without a [TURN relay](https://webrtc.org/getting-started/turn-server). No relay is configured. An HTTPS deployment, relay testing, two physical phones and a privacy review are still needed before remote use. See [server configuration](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/README.md#scheduled-video-visits) and the [device checklist](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md#on-device-release-checks).
+The packaged build targets a local API. Calls on separate networks may fail without a [TURN relay](https://webrtc.org/getting-started/turn-server). Sprint 21 verified a private test relay locally. A public HTTPS deployment, two physical phones and a privacy review are still needed before remote use. See [server configuration](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/README.md#scheduled-video-visits) and the [device checklist](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md#on-device-release-checks).
 
 ## GitHub exercise
 

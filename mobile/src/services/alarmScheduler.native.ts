@@ -23,7 +23,8 @@ import {
   type Profile,
 } from '../db/repository';
 import { tr, type Language } from '../i18n';
-import { api, firebaseEnabled } from './apiClient';
+import { api, firebaseEnabled, get } from './apiClient';
+import { visitAlarms, type Reminder } from './appointments';
 import {
   announceReminder,
   installConfirmationListener,
@@ -107,6 +108,12 @@ async function reconcile() {
   // Android caps timestamp triggers. Replenish the earliest 50 on each
   // delivery, app resume, local edit and remote schedule update.
   const alarms = nextAlarms().slice(0, 50);
+  const visits = scheduled
+    .filter((n) => n.notification.id?.startsWith('visit/'))
+    .sort((a, b) => Number(a.notification.data?.at) - Number(b.notification.data?.at));
+  for (const n of visits.slice(50 - alarms.length)) {
+    await notifee.cancelTriggerNotification(n.notification.id!);
+  }
   const planned = new Set(alarms.map((alarm) => alarm.id));
   const existing = new Map(scheduled.map((item) => [item.notification.id, item.notification]));
   for (const id of existing.keys()) {
@@ -145,6 +152,84 @@ async function reconcile() {
 
 // Serialise snapshots so a delayed earlier edit cannot re-arm a cancelled alarm.
 let scheduledWork = Promise.resolve();
+export async function syncVisitAlarms(items: Reminder[], lang: Language, token: string, ask = false) {
+  const id = 'visit-reminders';
+  const sync = async (): Promise<'allowed' | 'limited' | 'blocked'> => {
+    if (!token || get('token') !== token) return 'blocked';
+    await notifee.createChannel({
+      id,
+      name: tr(lang, 'visitTitle'),
+      importance: AndroidImportance.HIGH,
+      visibility: AndroidVisibility.PRIVATE,
+    });
+    const settings = ask ? await notifee.requestPermission() : await notifee.getNotificationSettings();
+    const blocked =
+      settings.authorizationStatus < AuthorizationStatus.AUTHORIZED ||
+      (await notifee.isChannelBlocked(id));
+    const scheduled = await notifee.getTriggerNotifications();
+    const existing = scheduled.filter((n) => n.notification.id?.startsWith('visit/'));
+    const now = Date.now();
+    const alarms = blocked ? [] : visitAlarms(items, now, scheduled.length - existing.length);
+    const exact = settings.android.alarm !== AndroidNotificationSetting.DISABLED;
+    const keep = new Set(alarms.map((a) => a.id));
+    for (const n of existing) {
+      if (!keep.has(n.notification.id!)) await notifee.cancelTriggerNotification(n.notification.id!);
+    }
+    for (const n of await notifee.getDisplayedNotifications()) {
+      const key = n.notification.id || n.id;
+      if (
+        key?.startsWith('visit/') &&
+        !items.some((v) => 'visit/' + v.id === key && Date.parse(v.ends_at) > now)
+      ) {
+        await notifee.cancelDisplayedNotification(key);
+      }
+    }
+    if (blocked) {
+      if (ask) await notifee.openNotificationSettings(id);
+      return 'blocked';
+    }
+    for (const alarm of alarms) {
+      if (get('token') !== token || alarm.timestamp <= Date.now()) continue;
+      const signature = [lang, alarm.timestamp, exact].join('/');
+      if (
+        existing.some(
+          (n) => n.notification.id === alarm.id && n.notification.data?.signature === signature,
+        )
+      )
+        continue;
+      await notifee.createTriggerNotification(
+        {
+          id: alarm.id,
+          title: 'BayMax',
+          body: tr(lang, 'visitAlert'),
+          data: { at: String(alarm.timestamp), signature },
+          android: {
+            channelId: id,
+            pressAction,
+            visibility: AndroidVisibility.PRIVATE,
+            category: AndroidCategory.REMINDER,
+            timeoutAfter: 25 * 60 * 1000,
+          },
+        },
+        {
+          type: TriggerType.TIMESTAMP,
+          timestamp: alarm.timestamp,
+          ...(exact ? { alarmManager: { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE } } : {}),
+        },
+      );
+    }
+    return exact && alarms.length === items.filter((v) => Date.parse(v.remind_at) > now).length
+      ? 'allowed'
+      : 'limited';
+  };
+  const result = scheduledWork.then(sync);
+  scheduledWork = result.then(
+    () => {},
+    () => {},
+  );
+  return result;
+}
+
 export function refreshAlarms(): Promise<void> {
   scheduledWork = scheduledWork.then(reconcile).catch(() => {
     console.warn('Failed to refresh medication reminders. Check notification and alarm access.');

@@ -152,6 +152,18 @@ class Appointment(Base):
     created_at: Mapped[datetime] = created()
 
 
+class VisitRecord(Base):
+    __tablename__ = "visit_records"
+    appointment_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True
+    )
+    connected_at: Mapped[datetime] = created()
+    discussion: Mapped[str | None] = mapped_column(sa.String(1600))
+    follow_up: Mapped[str | None] = mapped_column(sa.String(800))
+    shared_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
 class Consultation(Base):
     __tablename__ = "consultations"
     id: Mapped[UUID] = uid()

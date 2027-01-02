@@ -2,7 +2,8 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const review = require('./review.cjs');
-const base = 'http://127.0.0.1:8082';
+const pin = process.env.MS_RELAY_PIN;
+const base = pin ? 'https://127.0.0.1:8443' : 'http://127.0.0.1:8082';
 const languages = {
   'en-IN': 'English',
   'hi-IN': 'हिन्दी',
@@ -77,7 +78,7 @@ async function exercise(browser, language, local) {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (language !== 'en-IN' || !process.env.MS_SCREENSHOTS) return;
     await p.setViewportSize({ width: 430, height: 1120 });
-    await p.screenshot({ path: 'tmp/s20-' + name + '.png', animations: 'disabled' });
+    await p.screenshot({ path: 'tmp/s21-' + name + '.png', animations: 'disabled' });
     await p.setViewportSize({ width: 360, height: 760 });
   }
 
@@ -188,6 +189,11 @@ async function exercise(browser, language, local) {
     await tap(e, 'visitMove');
     await label(e, t.visitJoin).waitFor();
     await capture(e, 'calendar');
+    await tap(e, 'done');
+    await label(e, t.visitSoon).waitFor();
+    await label(e, t.visitSoon).scrollIntoViewIfNeeded();
+    await capture(e, 'reminder');
+    await tap(e, 'visitTitle');
     await d.bringToFront();
     await tap(d, 'refresh');
     await label(d, 'Sample Elder').waitFor();
@@ -195,7 +201,7 @@ async function exercise(browser, language, local) {
     await label(dr, t.callWaiting).waitFor();
     const er = await openRoom(e);
     for (const room of [dr, er]) {
-      await label(room, t.callLive).waitFor();
+      await label(room, pin ? t.callRelayLive : t.callLive).waitFor();
       await room.waitForFunction(() => {
         const remote = document.querySelector('#remote');
         return (
@@ -204,7 +210,25 @@ async function exercise(browser, language, local) {
           remote.srcObject.getAudioTracks()[0]?.readyState === 'live'
         );
       });
+      if (pin) {
+        assert.ok(
+          await room.evaluate(async () => {
+            const stats = await pc.getStats();
+            const transport = [...stats.values()].find(
+              (s) => s.type === 'transport' && s.selectedCandidatePairId,
+            );
+            const pair = stats.get(transport.selectedCandidatePairId);
+            return (
+              stats.get(pair.localCandidateId).candidateType === 'relay' &&
+              stats.get(pair.remoteCandidateId).candidateType === 'relay' &&
+              pair.bytesReceived > 0 &&
+              pair.bytesSent > 0
+            );
+          }),
+        );
+      }
     }
+    if (pin) await capture(er, 'relay');
     await tap(er, 'callMute');
     await tap(er, 'callHide');
     assert.ok(
@@ -221,11 +245,14 @@ async function exercise(browser, language, local) {
     await label(er, t.callStop).waitFor();
     await tap(er, 'callStop');
     await label(er, t.callShare).waitFor();
-    if (language === 'en-IN') await tap(er, 'callLeave');
-    await e.bringToFront();
-    await tap(e, 'visitCancel');
-    await tap(e, 'visitRemove');
-    await label(e, t.visitCancelled).waitFor();
+    const notes = pin || language === 'en-IN';
+    if (notes) await tap(er, 'callLeave');
+    else {
+      await e.bringToFront();
+      await tap(e, 'visitCancel');
+      await tap(e, 'visitRemove');
+      await label(e, t.visitCancelled).waitFor();
+    }
     for (const room of [dr, er]) {
       await label(room, t.callEnded).waitFor();
       assert.ok(
@@ -235,14 +262,44 @@ async function exercise(browser, language, local) {
         ),
       );
     }
+    if (notes) {
+      await d.bringToFront();
+      await tap(d, 'visitNotes');
+      await tap(d, 'visitWrite');
+      const discussion = 'We reviewed the sample reading log and questions about the next visit.';
+      const plan = 'Bring the updated log to the next appointment.';
+      await fill(d, t.visitDiscussion, discussion);
+      await fill(d, t.visitSteps, plan);
+      await tap(d, 'visitPreviewNote');
+      await label(d, plan).waitFor();
+      await capture(d, 'preview');
+      await tap(d, 'back');
+      await tap(d, 'visitPreviewNote');
+      await tap(d, 'visitPublishNote');
+      await label(d, discussion).waitFor();
+      await label(d, t.visitWrite).waitFor({ state: 'hidden' });
+      await e.bringToFront();
+      await tap(e, 'visitNotes');
+      await label(e, discussion).waitFor();
+      await label(e, plan).waitFor();
+      await capture(e, 'received');
+      await tap(e, 'visitRemoveNote');
+      await tap(e, 'visitErase');
+      await label(e, t.visitNoNotes).waitFor();
+      await d.bringToFront();
+      await tap(d, 'refresh');
+      await label(d, t.visitNoNotes).waitFor();
+    }
     assert.deepEqual(errors, []);
     console.log(
       language,
-      'publish, book, reschedule, WebRTC media both ways, controls and teardown passed',
+      'booking, reminder, WebRTC media, controls, teardown',
+      pin ? 'TURN both ways' : 'direct',
+      notes ? 'and private summary passed' : 'and cancellation passed',
     );
   } catch (error) {
     for (const [i, p] of pages.flatMap((p) => p.context().pages()).entries()) {
-      await p.screenshot({ path: 'tmp/s20-error-' + i + '.png' });
+      await p.screenshot({ path: 'tmp/s21-error-' + i + '.png' });
     }
     throw error;
   } finally {
@@ -253,7 +310,11 @@ async function run() {
   const browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
-    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      ...(pin ? ['--ignore-certificate-errors-spki-list=' + pin] : []),
+    ],
   });
   try {
     for (const [lang, name] of Object.entries(languages)) await exercise(browser, lang, name);

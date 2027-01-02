@@ -2,6 +2,17 @@ import { currentProfile, nextAlarms, selectProfile } from '../db/repository';
 import { tr, type Language } from '../i18n';
 import { announceReminder, installConfirmationListener, lookupDose, reminderText } from './reminders';
 
+import type { Reminder } from './appointments';
+
+export async function syncVisitAlarms(
+  _items: Reminder[],
+  _lang: Language,
+  _token: string,
+  _ask = false,
+) {
+  return 'browser' as 'browser' | 'allowed' | 'limited' | 'blocked';
+}
+
 // Browser preview only. Open tabs can announce a dose, but the browser cannot
 // wake a locked phone. Native builds use alarmScheduler.native.ts instead.
 const timers = new Map<string, ReturnType<typeof setTimeout>>();

@@ -11,6 +11,24 @@ export type Visit = {
   can_cancel: boolean;
 };
 
+export type Reminder = Pick<Visit, 'id' | 'starts_at' | 'ends_at'> & {
+  remind_at: string;
+  join_at: string;
+};
+export type ReminderList = { now: string; items: Reminder[] };
+export function upcoming(items: Reminder[], now: number) {
+  return items.find((v) => Date.parse(v.remind_at) <= now && now < Date.parse(v.ends_at));
+}
+
+// Android allows 50 pending timestamp triggers. Medication doses take priority.
+export function visitAlarms(items: Reminder[], now: number, otherTriggers: number) {
+  return items
+    .filter((v) => Date.parse(v.remind_at) > now && Date.parse(v.starts_at) > now)
+    .sort((a, b) => Date.parse(a.remind_at) - Date.parse(b.remind_at))
+    .slice(0, Math.max(0, 50 - otherTriggers))
+    .map((v) => ({ id: 'visit/' + v.id, timestamp: Date.parse(v.remind_at) }));
+}
+
 export function visitStart(day: string, text: string, now = Date.now()) {
   const value = text.trim().replace(/[०-९০-৯௦-௯౦-౯]/g, (c) => String((c.charCodeAt(0) & 15) - 6));
   const parts = value.match(/^([01]?\d|2[0-3]):?([0-5]\d)$/);
@@ -38,7 +56,7 @@ export function availableTimes(openings: Visit[], move?: Visit, now = Date.now()
   return [...groups.values()];
 }
 
-export function range(item: Visit) {
+export function range(item: Pick<Visit, 'starts_at' | 'ends_at'>) {
   const start = Date.parse(item.starts_at);
   const day = today(0, start);
   return (

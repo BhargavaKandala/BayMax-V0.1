@@ -20,6 +20,7 @@ from app.api.v1 import (
     stock,
     sync,
     video,
+    visits,
     vitals,
     weekly,
 )
@@ -89,6 +90,7 @@ for module in (
     history,
     weekly,
     video,
+    visits,
     vitals,
     credentials,
 ):

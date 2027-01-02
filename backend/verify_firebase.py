@@ -344,11 +344,15 @@ async def doctor_access(api, elder, phone, token):
     booked = await api.post(visit + "/book", headers=elder, json={"approve": True})
     assert booked.json()["can_join"]
     for prefix, actor in [("", elder), ("doctor/", viewer)]:
+        reminders = await api.get(prefix + "appointments/reminders", headers=actor)
+        assert reminders.json()["items"][0]["id"] == slot.json()["id"]
+        assert (await api.get(prefix + "appointments/summaries", headers=actor)).json()["items"] == []
         handoff = await api.post(prefix + visit + "/ticket", headers=actor)
         assert handoff.is_success
     assert (await api.delete(visit, headers=elder)).is_success
     assert (await api.post("doctor/" + visit + "/ticket", headers=viewer)).status_code == 404
-    print("Passed appointment booking, participant handoff and cancellation.")
+    assert (await api.get("appointments/reminders", headers=elder)).json()["items"] == []
+    print("Passed booking, reminders, summary isolation, participant handoff and cancellation.")
 
 
 async def check():

@@ -1,4 +1,5 @@
 tmp/
+turnserver.conf
 Med-Societe-Stage1*.zip
 BayMax*.zip
 .ruff_cache/

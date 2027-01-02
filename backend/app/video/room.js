@@ -136,7 +136,7 @@ async function describe(offer) {
   // Send a complete SDP, including local and optional relay candidates.
   if (pc.iceGatheringState !== 'complete')
     await new Promise((resolve) => {
-      const timeout = setTimeout(resolve, 5500);
+      const timeout = setTimeout(resolve, 10000);
       pc.onicegatheringstatechange = () => {
         if (pc.iceGatheringState === 'complete') {
           clearTimeout(timeout);
@@ -145,6 +145,13 @@ async function describe(offer) {
       };
     });
   if (ended) return;
+  if (
+    pc.getConfiguration().iceTransportPolicy === 'relay' &&
+    !/ typ relay\b/.test(pc.localDescription.sdp)
+  ) {
+    finish(t.callRelayFailed);
+    return;
+  }
   await send('signal', session, { action: pc.localDescription.type, sdp: pc.localDescription.sdp });
 }
 async function poll() {
@@ -187,7 +194,7 @@ async function join() {
       return;
     }
     role = info.role;
-    until = Date.parse(info.until);
+    until = Date.now() + (Date.parse(info.until) - Date.parse(info.now));
     $('intro').hidden = true;
     $('controls').hidden = $('stage').hidden = false;
     $('self').srcObject = local;
@@ -208,6 +215,7 @@ async function join() {
           if (!ended && $('remote').paused) $('sound').hidden = false;
         });
     };
+    let confirmed = false;
     pc.onconnectionstatechange = () => {
       if (ended) return;
       const live = pc.connectionState === 'connected';
@@ -216,7 +224,11 @@ async function join() {
         return;
       }
       $('status').classList.toggle('live', live);
-      statusText(live ? t.callLive : t.callConnecting);
+      statusText(live ? (info.ice.length ? t.callRelayLive : t.callLive) : t.callConnecting);
+      if (live && !confirmed) {
+        confirmed = true;
+        void send('signal', session, { action: 'connected' }).catch(() => finish(t.callLost));
+      }
       $('share').hidden = !live || !navigator.mediaDevices.getDisplayMedia;
     };
     for (const track of local.getTracks()) pc.addTrack(track, local);

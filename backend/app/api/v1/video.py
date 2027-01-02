@@ -26,8 +26,8 @@ from app.api.v1.credentials import Credential, verified
 from app.api.v1.vitals import elder
 from app.core.auth import Bearer, Current, DoctorPhone, limiter
 from app.core.config import settings, utcnow
-from app.core.db import DB
-from app.models.tables import Appointment
+from app.core.db import DB, lock_writes
+from app.models.tables import Appointment, VisitRecord
 
 router = APIRouter(tags=["Private video consultations"])
 STATIC = Path(__file__).resolve().parents[2] / "video"
@@ -43,6 +43,7 @@ class Seat:
     until: datetime
     touched: datetime
     sdp: str | None = None
+    connected: bool = False
 
 
 tickets: dict[str, Seat] = {}
@@ -72,10 +73,14 @@ def relay(until):
     username = f"{int(until.timestamp())}:{secrets.token_hex(8)}"
     key = settings.video_turn_secret.get_secret_value().encode()
     password = base64.b64encode(hmac.new(key, username.encode(), hashlib.sha1).digest()).decode()
-    return [dict(urls=settings.video_turn_url, username=username, credential=password)]
+    return [
+        dict(urls=url, username=username, credential=password)
+        for url in (settings.video_turn_url, settings.video_turn_fallback)
+        if url
+    ]
 
 
-async def check(db, visit, owner=None):
+async def check(db, visit, owner=None, *, lock=False):
     now = utcnow()
     query = (
         select(Appointment)
@@ -84,6 +89,9 @@ async def check(db, visit, owner=None):
             Appointment.id == visit,
             Appointment.elder_id.is_not(None),
             Appointment.cancelled_at.is_(None),
+            ~select(VisitRecord.appointment_id)
+            .where(VisitRecord.appointment_id == visit, VisitRecord.shared_at.is_not(None))
+            .exists(),
             Appointment.starts_at <= now + EARLY,
             Appointment.starts_at > now - DURATION,
             *verified(),
@@ -91,6 +99,8 @@ async def check(db, visit, owner=None):
     )
     if owner is not None:
         query = query.where(owner)
+    if lock:
+        query = query.with_for_update()
     slot = await db.scalar(query)
     if not slot:
         raise HTTPException(404, "Video visit unavailable")
@@ -131,7 +141,7 @@ async def connect(auth: Bearer, db: DB):
     seat.touched = utcnow()
     sessions[key] = seat
     asyncio.get_running_loop().call_later(IDLE.total_seconds() + 1, expire, key)
-    return dict(session=key, role=seat.role, until=seat.until, ice=relay(seat.until))
+    return dict(session=key, role=seat.role, until=seat.until, now=utcnow(), ice=relay(seat.until))
 
 
 def expire(key):
@@ -142,7 +152,7 @@ def expire(key):
 
 class Signal(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["poll", "offer", "answer", "leave"]
+    action: Literal["poll", "offer", "answer", "leave", "connected"]
     sdp: str | None = Field(default=None, min_length=1, max_length=65536)
 
 
@@ -157,7 +167,9 @@ async def signal(body: Signal, auth: Bearer, db: DB):
         close_room(seat.visit)
         return {"ended": True}
     try:
-        await check(db, seat.visit)
+        if body.action == "connected":
+            await lock_writes(db)
+        await check(db, seat.visit, lock=body.action == "connected")
     except HTTPException:
         close_room(seat.visit)
         raise
@@ -165,6 +177,14 @@ async def signal(body: Signal, auth: Bearer, db: DB):
         raise HTTPException(401, "Session ended")
     peer = next((s for s in sessions.values() if s.visit == seat.visit and s.role != seat.role), None)
     seat.touched = utcnow()
+    if body.action == "connected":
+        if not (peer and peer.sdp and seat.sdp) or body.sdp is not None:
+            raise HTTPException(409, "Complete negotiation first")
+        seat.connected = True
+        if peer.connected and not await db.get(VisitRecord, seat.visit):
+            db.add(VisitRecord(appointment_id=seat.visit))
+            await db.commit()
+        return {"confirmed": peer.connected}
     if body.action != "poll":
         expected = "offer" if seat.role == "doctor" else "answer"
         if (

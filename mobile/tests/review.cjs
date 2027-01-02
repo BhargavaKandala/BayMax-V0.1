@@ -5,6 +5,13 @@ const path = require('node:path');
 function review(id, action) {
   assert.match(id, /^[a-f0-9-]{36}$/);
   const cwd = path.resolve(__dirname, '../../backend');
+  let database = 'sqlite+aiosqlite:///./preview.db';
+  if (process.env.MS_RELAY_PIN) {
+    const temp = path.resolve(process.env.MS_LOCAL_TEST_DIR);
+    assert.equal(path.dirname(temp), path.resolve(require('node:os').tmpdir()));
+    assert.match(path.basename(temp), /^baymax-relay-[\w-]+$/);
+    database = 'sqlite+aiosqlite:///' + path.join(temp, 'relay.db').replaceAll('\\', '/');
+  }
   const python = path.join(
     cwd,
     '.venv',
@@ -23,7 +30,13 @@ function review(id, action) {
     );
   execFileSync(python, args, {
     cwd,
-    env: { ...process.env, DATABASE_URL: 'sqlite+aiosqlite:///./preview.db', FIREBASE_ENABLED: 'false' },
+    env: {
+      ...process.env,
+      DATABASE_URL: database,
+      FIREBASE_ENABLED: 'false',
+      DOCTRACE_API_KEY: '',
+      DOCTOR_REGISTRY_FILE: '',
+    },
   });
 }
 

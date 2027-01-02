@@ -61,6 +61,11 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /doctor/credential/history` | Read the ten latest applications for the signed-in doctor, including status and the requested correction field. |
 | `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
+| `GET /appointments/reminders`, `GET /doctor/appointments/reminders` | Return upcoming booked times for this account, with server time, reminder, join and end times. |
+| `GET /appointments/summaries` | Elder reads their own shared notes. |
+| `GET /doctor/appointments/summaries` | Verified doctor retrieves recent connected visits and any notes shared with each recipient. |
+| `POST /doctor/appointments/{id}/summary` | Finalize one reviewed summary after the call. |
+| `DELETE /appointments/{id}/summary` | Elder clears the shared text for both participants. |
 | `GET /appointments` | Elder’s appointments and verified doctors’ future openings. |
 | `POST /doctor/appointments`, `GET /doctor/appointments` | Verified doctor publishes a time or reads their own calendar. |
 | `POST /appointments/{id}/book` | Elder reserves or reschedules with explicit approval. |
@@ -147,6 +152,16 @@ Each plan has a UUID, pharmacy ID, requested quantity, current status, optional 
 All quantities are whole numbers. A stale revision or schedule returns HTTP 409. Read the current record before deciding whether to retry. Editing the name, dosage or archiving pauses counting until a new physical count. Every newly accepted `TAKEN` slot after the last physical count decrements stock in the sync transaction. Duplicate confirmations, older offline entries and snoozes have no effect. Counts never fall below zero.
 
 Coverage is the ceiling of seven times complete doses divided by weekly scheduled doses. Calculations use distinct selected weekdays and all daily reminder times. New or worsening low supply, three-day refill and insufficient supply states enqueue private notices. Only the latest relevant warning remains eligible. Before delivery the API checks the medication, notice identifier, original link and caregiver quiet hours. FCM sends only an opaque ID. A ten-minute delivery window is independent of the in-app warning, which persists while the condition holds. Stock events follow other inbox events so they do not displace urgent alerts.
+
+### Visit reminders and summaries
+
+Migration `0017` adds `visit_records`. Each browser sends `connected` after the peer connection succeeds. Confirmation by both seats in the same negotiated session saves a single first-connection timestamp. It does not prove the content, duration or clinical outcome of a consultation. Signaling descriptions stay out of the record. No audio or video is captured by the service.
+
+After leaving, the currently verified doctor can submit `discussion` (1–1,600 characters), optional `follow_up` (up to 800) and explicit `approve: true` for seven days from the connection. Active, cancelled or unconfirmed visits cannot receive notes. A matching retry returns the saved note. A conflicting write returns 409. Sharing closes the visit and removes it from reminders. The elder keeps their copy until removal, which clears both text fields and retains a removal timestamp. The general calendar and reminders endpoints exclude summary text. No note is sent to caregivers, notification providers or the doctor registry.
+
+The client syncs appointment timing on foreground, calendar changes and a 20-second interval while mounted. On Android, notification permission and available timestamp slots control local scheduling. Medication reminders take priority. A remote cancellation can leave an old device alert until the next sync. There is no background server push for calendar changes.
+
+The [remote deployment guide](../deploy/README.md) includes a loopback HTTPS test, an independent Android API entry point, TURN routes over UDP and TLS, and example proxy settings. Use the existing preview for direct local tests.
 
 ### Scheduled video visits
 

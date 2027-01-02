@@ -26,6 +26,9 @@ class Settings(BaseSettings):
         default="", pattern=r"^(?:turns?:[a-zA-Z0-9.\-]+:[0-9]{1,5}(?:\?transport=(?:udp|tcp))?)?$"
     )
     video_turn_secret: SecretStr | None = None
+    video_turn_fallback: str = Field(
+        default="", pattern=r"^(?:turns:[a-zA-Z0-9.\-]+:[0-9]{1,5}\?transport=tcp)?$"
+    )
     doctor_registry_file: str = ""
     doctrace_api_key: SecretStr | None = None
     doctrace_max_attempts: int = Field(default=100, ge=0, le=100)
@@ -36,6 +39,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def check_mode(self) -> Self:
+        if self.video_turn_fallback and not self.video_turn_url:
+            raise ValueError("A fallback relay needs VIDEO_TURN_URL")
+        for url in (self.video_turn_url, self.video_turn_fallback):
+            if url and not 1 <= int(url.split("?")[0].split(":")[-1]) <= 65535:
+                raise ValueError("Invalid relay port")
         if bool(self.video_turn_url) != bool(
             self.video_turn_secret and self.video_turn_secret.get_secret_value()
         ):

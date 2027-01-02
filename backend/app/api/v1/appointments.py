@@ -12,7 +12,7 @@ from app.api.v1.vitals import elder
 from app.core.auth import Current, DoctorPhone, limiter
 from app.core.config import utcnow
 from app.core.db import DB, lock_writes
-from app.models.tables import Appointment, User
+from app.models.tables import Appointment, User, VisitRecord
 from app.schemas.dto import Payload
 
 router = APIRouter(tags=["Video appointments"])
@@ -39,11 +39,11 @@ def overlap(start):
     )
 
 
-def summary(slot, now, valid=True):
+def summary(slot, now, valid=True, shared=False):
     end = slot.starts_at + DURATION
     if slot.cancelled_at:
         status = "CANCELLED"
-    elif now >= end:
+    elif now >= end or shared:
         status = "ENDED"
     elif not valid:
         status = "UNAVAILABLE"
@@ -57,7 +57,7 @@ def summary(slot, now, valid=True):
         ends_at=end,
         status=status,
         can_join=status == "BOOKED" and now >= slot.starts_at - EARLY,
-        can_cancel=slot.cancelled_at is None and now < end,
+        can_cancel=slot.cancelled_at is None and now < end and not shared,
     )
 
 
@@ -99,16 +99,17 @@ async def publish(body: Publish, phone: DoctorPhone, db: DB):
 async def calendar(phone: DoctorPhone, db: DB):
     now = utcnow()
     rows = await db.execute(
-        select(Appointment, User.full_name)
+        select(Appointment, User.full_name, VisitRecord.shared_at)
         .join(Credential, Appointment.credential_id == Credential.id)
+        .outerjoin(VisitRecord, VisitRecord.appointment_id == Appointment.id)
         .outerjoin(User, Appointment.elder_id == User.id)
         .where(Credential.phone == phone, *verified(), Appointment.starts_at >= now - timedelta(days=7))
         .order_by(Appointment.starts_at)
     )
     return {
         "items": [
-            dict(**summary(slot, now), patient=None if slot.cancelled_at else name)
-            for slot, name in rows
+            dict(**summary(slot, now, shared=bool(shared)), patient=None if slot.cancelled_at else name)
+            for slot, name, shared in rows
         ]
     }
 
@@ -120,8 +121,9 @@ async def appointments(actor: Current, db: DB):
     mine, openings = [], []
     valid = select(Credential.id).where(*verified())
     rows = await db.execute(
-        select(Appointment, Credential, Credential.id.in_(valid))
+        select(Appointment, Credential, Credential.id.in_(valid), VisitRecord.shared_at)
         .join(Credential)
+        .outerjoin(VisitRecord, VisitRecord.appointment_id == Appointment.id)
         .where(
             Appointment.starts_at >= now - timedelta(days=7),
             (Appointment.elder_id == actor.id)
@@ -135,11 +137,11 @@ async def appointments(actor: Current, db: DB):
         )
         .order_by(Appointment.starts_at, Appointment.id)
     )
-    for slot, c, current in rows:
+    for slot, c, current, shared in rows:
         if slot.elder_id is None and (not current or slot.starts_at + DURATION > c.expires_at):
             continue
         target = mine if slot.elder_id else openings
-        target.append(dict(**summary(slot, now, current), doctor=doctor_info(c)))
+        target.append(dict(**summary(slot, now, current, bool(shared)), doctor=doctor_info(c)))
     return {"items": mine, "openings": openings}
 
 
@@ -183,7 +185,7 @@ async def book(slot_id: UUID, body: Book, actor: Current, db: DB):
             )
             .with_for_update()
         )
-        if not old:
+        if not old or await db.get(VisitRecord, old.id):
             raise HTTPException(409, "Original booking changed")
     conflicts = select(Appointment.id).where(
         Appointment.elder_id == actor.id, *overlap(target.starts_at)
@@ -206,6 +208,9 @@ async def cancel(db, query, booked):
     if not slot:
         raise HTTPException(404, "Appointment unavailable")
     if not slot.cancelled_at:
+        record = await db.get(VisitRecord, slot.id)
+        if record and record.shared_at:
+            raise HTTPException(409, "Visit completed")
         if slot.starts_at + DURATION <= utcnow() or bool(slot.elder_id) != booked:
             raise HTTPException(409, "Appointment changed")
         slot.cancelled_at = utcnow()
