@@ -60,9 +60,13 @@ function nextUpdate(previous?: string): string {
   return new Date(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0)).toISOString();
 }
 
-export function listMedications(elder: string): Medication[] {
+export function listMedications(elder: string, day = today()): Medication[] {
   const owner = currentProfile()?.id;
-  return owner ? store.list(owner, 'medications', { elder }).filter((m) => m.is_active) : [];
+  return owner
+    ? store
+        .list(owner, 'medications', { elder })
+        .filter((m) => m.is_active && (!m.through_date || m.through_date >= day))
+    : [];
 }
 
 export function saveMedication(input: MedInput): Medication {
@@ -77,6 +81,7 @@ export function saveMedication(input: MedInput): Medication {
   const name = input.name.trim(),
     dosage = input.dosage.trim();
   if (
+    (previous?.through_date && (name !== previous.name || dosage !== previous.dosage)) ||
     !name ||
     !dosage ||
     name.length > 150 ||
@@ -102,6 +107,7 @@ export function saveMedication(input: MedInput): Medication {
     reminder_times: times,
     is_active: true,
     created_at: previous?.created_at ?? updated,
+    ...(previous?.through_date ? { through_date: previous.through_date } : {}),
     slot_starts: updatedStarts(previous, input, updated),
     client_updated_at: updated,
   };
@@ -132,7 +138,7 @@ export function archiveMedication(id: string) {
 export function dosesForDay(elder: string, date = today()): Dose[] {
   const owner = currentProfile()?.id;
   if (!owner) return [];
-  return timeline(listMedications(elder), store.list(owner, 'dose_logs', { elder, date }), date);
+  return timeline(listMedications(elder, date), store.list(owner, 'dose_logs', { elder, date }), date);
 }
 
 export function nextAlarms(now = Date.now()): Alarm[] {
@@ -142,7 +148,7 @@ export function nextAlarms(now = Date.now()): Alarm[] {
   const logs = Array.from({ length: 8 }, (_, i) =>
     store.list(profile.id, 'dose_logs', { elder: profile.id, date: today(i - 1, now) }),
   ).flat();
-  return planAlarms(listMedications(profile.id), logs, now, true);
+  return planAlarms(listMedications(profile.id, today(-1, now)), logs, now, true);
 }
 
 export type LogResult = 'ok' | 'duplicate' | 'limit' | 'unavailable';

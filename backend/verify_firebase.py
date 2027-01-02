@@ -376,6 +376,30 @@ async def doctor_access(api, elder, phone, token):
         ],
     }
     assert (await api.post("doctor/" + visit + "/summary", headers=viewer, json=plan)).is_success
+    from app.core.config import IST
+
+    day = utcnow().astimezone(IST).date()
+    assert (await api.get("appointments/reminders", headers=elder)).json()["reviews"]
+    previous = (await api.post("sync/batch", headers=elder, json={"include_courses": True})).json()
+    reminder = {
+        "line": 0,
+        "approve": True,
+        "starts_on": str(day),
+        "through_date": str(day + timedelta(days=2)),
+        "days_of_week": list(range(7)),
+        "reminder_times": ["11:45"],
+        "food_instruction": "ANYTIME",
+        "reviewed": {
+            m["id"]: m["client_updated_at"]
+            for m in previous["server_updates"]["medications"]
+            if m["is_active"]
+        },
+    }
+    added = await api.post(visit + "/prescription-reminder", headers=elder, json=reminder)
+    added.raise_for_status()
+    assert (await api.get("appointments/prescriptions", headers=elder)).json()["items"][0][
+        "imported"
+    ] == [0]
     pdf = visit + "/consultation.pdf"
     assert (await api.get(pdf, headers=elder)).content.startswith(b"%PDF")
     assert (await api.get("doctor/" + pdf, headers=viewer)).status_code == 404
@@ -392,12 +416,15 @@ async def doctor_access(api, elder, phone, token):
             follow + "/book", headers=elder, json={"approve": True, "follow_up_of": slot.json()["id"]}
         )
     ).is_success
+    assert not (await api.get("appointments/reminders", headers=elder)).json()["reviews"]
     assert (await api.delete(follow, headers=elder)).is_success
     assert (await api.delete(visit + "/summary", headers=elder)).is_success
     assert (await api.get(pdf, headers=elder)).status_code == 404
     assert (await api.post("doctor/" + visit + "/ticket", headers=viewer)).status_code == 404
     assert (await api.get("appointments/reminders", headers=elder)).json()["items"] == []
-    print("Passed booking, reminders, private prescription, PDF consent, follow-up and erasure.")
+    print(
+        "Passed booking, private prescription, approved import, PDF consent, follow-up prompts and erasure."
+    )
 
 
 async def check():

@@ -29,11 +29,12 @@ export function nextReminder(
   const times = [...edit.reminder_times].sort();
   for (let offset = 0; offset <= 7; offset++) {
     const date = today(offset, now);
+    if (edit.through_date && date > edit.through_date) break;
     if (!scheduledDays(edit).includes(new Date(date + 'T00:00:00Z').getUTCDay())) continue;
     for (const time of times) {
       const at = timestamp(date, time);
-      if (at >= Math.floor(now / 60000) * 60000 && !recorded(date, time))
-        return new Date(at).toISOString();
+      const eligible = edit.through_date ? at > now : at >= Math.floor(now / 60000) * 60000;
+      if (eligible && !recorded(date, time)) return new Date(at).toISOString();
     }
   }
   return null;

@@ -1,3 +1,6 @@
+import { today, type Medication } from '../db/domain';
+import { ingredient } from './interactions';
+
 export const fields = {
   name: ['medName', 120],
   strength: ['rxStrength', 60],
@@ -31,6 +34,28 @@ export function duplicate(lines: MedicineLine[], entry: MedicineLine, index: num
     !!entry.name.trim() &&
     lines.some((line, i) => i !== index && normalize(line.name) === normalize(entry.name))
   );
+}
+
+export type CourseSource = { visit: string; index: number; line: MedicineLine };
+
+export function courseDosage(line: MedicineLine) {
+  return [line.strength, line.dose, line.route].join(' · ');
+}
+
+export function alreadyScheduled(line: MedicineLine, active: Medication[]) {
+  const key = (name: string) => ingredient(name) || name.trim().replace(/\s+/g, ' ').toLowerCase();
+  return active.some((m) => m.is_active && key(m.name) === key(line.name));
+}
+
+export function reviewedVersions(meds: Medication[]) {
+  return Object.fromEntries(
+    meds.map((m) => [m.id, m.client_updated_at]).sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
+export function courseEnd(value: string, now = Date.now()) {
+  const days = reviewDays(value);
+  return days ? today(days - 1, now) : undefined;
 }
 
 export function reviewDays(value: string) {

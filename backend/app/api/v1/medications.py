@@ -21,7 +21,16 @@ router = APIRouter(prefix="/elders/{elder_id}", tags=["Medicine schedule"])
 async def interactions(elder_id: UUID, actor: Current, db: DB, response: Response):
     await check_access(db, actor, elder_id)
     response.headers["Cache-Control"] = "private, no-store"
-    names = await db.scalars(select(Medication.name).filter_by(elder_id=elder_id, is_active=True))
+    names = await db.scalars(
+        select(Medication.name)
+        .filter_by(elder_id=elder_id, is_active=True)
+        .where(
+            or_(
+                Medication.through_date.is_(None),
+                Medication.through_date >= utcnow().astimezone(IST).date(),
+            )
+        )
+    )
     return check_interactions(names)
 
 
@@ -37,7 +46,10 @@ def public_schedule(snapshot):
         "reminder_times",
         "is_active",
     )
-    return {field: snapshot[field] for field in fields}
+    result = {field: snapshot[field] for field in fields}
+    if snapshot.get("through_date"):
+        result["through_date"] = snapshot["through_date"]
+    return result
 
 
 @router.get("/schedule-history")

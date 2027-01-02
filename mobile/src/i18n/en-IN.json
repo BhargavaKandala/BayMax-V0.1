@@ -596,5 +596,21 @@
   "rxSaveHint": "Save this summary and any prescription in a private location. Saved copies stay on the device after access ends.",
   "rxEraseHint": "Erase this summary and prescription for both accounts? Bookings and saved PDFs remain. This cannot be undone.",
   "rxUnavailable": "Visit or permission changed. Refresh your summaries.",
-  "rxFont": "PDF cannot show all the text. Read the original summary in BayMax."
+  "rxFont": "PDF cannot show all the text. Read the original summary in BayMax.",
+  "courseHistory": "Prescription history",
+  "courseSearch": "Search by medicine or doctor",
+  "courseEmpty": "No matching prescriptions.",
+  "courseAdd": "Set reminders",
+  "courseAdded": "Imported once · Check Medicines for current times.",
+  "courseDuplicate": "Already on your schedule. Check Medicines.",
+  "courseLong": "Details too long for a reminder. Read the original entry.",
+  "courseDays": "Reminder days from today (1–90)",
+  "courseEnd": "Last reminder date",
+  "courseTimes": "Choose a future time within the selected days.",
+  "courseWarning": "Pilot only. Set times yourself. BayMax does not interpret the directions.",
+  "courseConsent": "Add only this item to my schedule. Linked caregivers can see the schedule. Deleting the prescription keeps these reminders.",
+  "courseApprove": "Approve and add reminders",
+  "courseKeep": "Added reminders stay in Medicines. Archive them there to stop them.",
+  "courseDue": "A return visit was suggested. No time booked yet.",
+  "courseAlert": "Open BayMax to review a suggested follow-up."
 }

@@ -5,6 +5,7 @@ import { useApp } from './state';
 import { api, RequestError } from './services/apiClient';
 import { type Visit, type FollowUp, suggestedDate } from './services/appointments';
 import { downloadConsultation } from './services/report';
+import { PrescriptionHistory } from './PrescriptionHistory';
 import { EditLine, Prescription } from './Prescription';
 import { reviewDays, type MedicineLine } from './services/prescription';
 import { stamp } from './Vitals';
@@ -205,6 +206,7 @@ export function VisitSummaries({
           <Label size={17} color={C.muted}>
             {t(doctor ? 'visitNoteDoctor' : 'visitNoteElder')}
           </Label>
+          {!doctor && <PrescriptionHistory />}
           {!items && !error && <Label>{t('loading')}</Label>}
           {items?.length === 0 && <Label>{t('visitNoNotes')}</Label>}
           {items?.map((v) => (
@@ -328,6 +330,7 @@ export function VisitSummaries({
                         : 'pdfWarning',
                 )}
               </Label>
+              {screen === 'erase' && <Label bold>{t('courseKeep')}</Label>}
               <Button
                 title={t(
                   screen === 'download'

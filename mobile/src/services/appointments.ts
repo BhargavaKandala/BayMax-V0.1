@@ -15,7 +15,24 @@ export type Reminder = Pick<Visit, 'id' | 'starts_at' | 'ends_at'> & {
   remind_at: string;
   join_at: string;
 };
-export type ReminderList = { now: string; items: Reminder[] };
+export type ReturnReminder = Pick<Reminder, 'id' | 'remind_at' | 'ends_at'> & { suggested: string };
+export type ReminderList = { now: string; items: Reminder[]; reviews?: ReturnReminder[] };
+
+export function dueReviews({ now, reviews = [] }: ReminderList) {
+  const at = Date.parse(now);
+  return reviews.filter((r) => r.suggested <= today(1, at) && Date.parse(r.ends_at) > at);
+}
+export function allReminders({ items, reviews = [] }: ReminderList): Reminder[] {
+  return [
+    ...items,
+    ...reviews.map((r) => ({
+      ...r,
+      id: 'review/' + r.id,
+      starts_at: r.remind_at,
+      join_at: r.remind_at,
+    })),
+  ];
+}
 export function upcoming(items: Reminder[], now: number) {
   return items.find((v) => Date.parse(v.remind_at) <= now && now < Date.parse(v.ends_at));
 }

@@ -153,6 +153,7 @@ class MedicationDTO(Payload):
         default_factory=lambda: list(range(7)), max_length=7
     )
     reminder_times: list[Clock] = Field(min_length=1, max_length=4)
+    through_date: date | None = None
     # First sync may include starts from offline edits. The server validates them.
     slot_starts: dict[str, int] = Field(default_factory=dict, max_length=28)
     is_active: bool = True
@@ -207,6 +208,7 @@ class DoseDTO(Payload):
 
 
 class Batch(Payload):
+    include_courses: bool = False
     elder_id: UUID | None = None
     medications: list[MedicationDTO] = Field(default_factory=list, max_length=250)
     dose_logs: list[DoseDTO] = Field(default_factory=list, max_length=1500)

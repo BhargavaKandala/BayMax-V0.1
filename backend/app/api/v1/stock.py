@@ -159,7 +159,11 @@ async def inventory(elder_id: UUID, actor: Current, db: DB):
     rows = await db.execute(
         select(Medication, MedicineStock)
         .outerjoin(MedicineStock)
-        .where(Medication.elder_id == elder_id, Medication.is_active.is_(True))
+        .where(
+            Medication.elder_id == elder_id,
+            Medication.is_active.is_(True),
+            Medication.through_date.is_(None),
+        )
         .order_by(Medication.name, Medication.id)
     )
     return {"items": [item(med, stock) for med, stock in rows]}
@@ -188,7 +192,7 @@ async def update_stock(
     await check_access(db, actor, elder_id, edit=True)
     med = await db.scalar(
         select(Medication)
-        .filter_by(id=medication_id, elder_id=elder_id, is_active=True)
+        .filter_by(id=medication_id, elder_id=elder_id, is_active=True, through_date=None)
         .with_for_update()
     )
     if not med:

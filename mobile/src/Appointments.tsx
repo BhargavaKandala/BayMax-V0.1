@@ -9,6 +9,8 @@ import {
   type Visit,
   type FollowUp,
   type ReminderList,
+  allReminders,
+  dueReviews,
   upcoming,
   availableTimes,
   suggestedDate,
@@ -434,6 +436,7 @@ export function Appointments({ doctor = false }: { doctor?: boolean }) {
   const [panel, show] = useState<'calendar' | 'notes'>();
   const [follow, link] = useState<FollowUp>();
   const [version, refresh] = useState(0);
+  const [reviews, setReviews] = useState<ReturnType<typeof dueReviews>>([]);
   const [due, notify] = useState<ReminderList['items'][number]>();
   const [permission, status] = useState<Awaited<ReturnType<typeof syncVisitAlarms>>>(
     Platform.OS === 'web' ? 'browser' : 'limited',
@@ -444,6 +447,7 @@ export function Appointments({ doctor = false }: { doctor?: boolean }) {
   useEffect(() => {
     if (!token) {
       notify(undefined);
+      setReviews([]);
       return;
     }
     let live = true;
@@ -455,11 +459,13 @@ export function Appointments({ doctor = false }: { doctor?: boolean }) {
         const data = await api<ReminderList>(base + '/reminders');
         if (!live || id !== seq || get('token') !== token) return;
         notify(upcoming(data.items, Date.parse(data.now)));
-        const result = await syncVisitAlarms(data.items, lang, token);
+        setReviews(dueReviews(data));
+        const result = await syncVisitAlarms(allReminders(data), lang, token);
         if (live && id === seq) status(result);
       } catch {
         if (live && id === seq) {
           notify(undefined);
+          setReviews([]);
           if (Platform.OS !== 'web') status('limited');
         }
       }
@@ -471,6 +477,7 @@ export function Appointments({ doctor = false }: { doctor?: boolean }) {
       else {
         seq++;
         notify(undefined);
+        setReviews([]);
       }
     });
     return () => {
@@ -482,8 +489,8 @@ export function Appointments({ doctor = false }: { doctor?: boolean }) {
   async function ask() {
     if (!token) return;
     try {
-      const { items } = await api<ReminderList>(base + '/reminders');
-      status(await syncVisitAlarms(items, lang, token, true));
+      const data = await api<ReminderList>(base + '/reminders');
+      status(await syncVisitAlarms(allReminders(data), lang, token, true));
     } catch {
       status('blocked');
     }
@@ -503,6 +510,23 @@ export function Appointments({ doctor = false }: { doctor?: boolean }) {
             </Label>
           </Row>
           <Label>{range(due)}</Label>
+        </Card>
+      )}
+      {!doctor && !!reviews.length && (
+        <Card tint={C.soft}>
+          <Row>
+            <Bell color={C.teal} size={22} />
+            <Label bold color={C.teal}>
+              {t('rxFollow')}
+            </Label>
+          </Row>
+          <Label>{t('courseDue')}</Label>
+          {reviews.map((r) => (
+            <Label bold key={r.id}>
+              {t('rxSuggested')} · {r.suggested.split('-').reverse().join('/')}
+            </Label>
+          ))}
+          <Button kind="outline" title={t('visitNotes')} onPress={() => show('notes')} />
         </Card>
       )}
       <Button

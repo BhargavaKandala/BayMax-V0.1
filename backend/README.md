@@ -61,6 +61,8 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /doctor/credential/history` | Read the ten latest applications for the signed-in doctor, including status and the requested correction field. |
 | `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
+| `GET /appointments/prescriptions` | List the elder's unremoved prescription records, newest first. |
+| `POST /appointments/{slot_id}/prescription-reminder` | Import one approved line as a time-limited medication. |
 | `POST /appointments/{slot_id}/pdf-access` | The elder grants or withdraws doctor download access for this visit with a boolean `allow`. |
 | `GET /appointments/{slot_id}/consultation.pdf` | Download the signed-in elder’s shared consultation. |
 | `GET /doctor/appointments/{slot_id}/consultation.pdf` | Download a permitted consultation as the original verified doctor. |
@@ -155,6 +157,16 @@ Each plan has a UUID, pharmacy ID, requested quantity, current status, optional 
 All quantities are whole numbers. A stale revision or schedule returns HTTP 409. Read the current record before deciding whether to retry. Editing the name, dosage or archiving pauses counting until a new physical count. Every newly accepted `TAKEN` slot after the last physical count decrements stock in the sync transaction. Duplicate confirmations, older offline entries and snoozes have no effect. Counts never fall below zero.
 
 Coverage is the ceiling of seven times complete doses divided by weekly scheduled doses. Calculations use distinct selected weekdays and all daily reminder times. New or worsening low supply, three-day refill and insufficient supply states enqueue private notices. Only the latest relevant warning remains eligible. Before delivery the API checks the medication, notice identifier, original link and caregiver quiet hours. FCM sends only an opaque ID. A ten-minute delivery window is independent of the in-app warning, which persists while the condition holds. Stock events follow other inbox events so they do not displace urgent alerts.
+
+### Prescription history and schedule imports
+
+Migration `0019` adds the inclusive `medications.through_date` and the imported line indices on each visit plan. PostgreSQL requires `alembic upgrade head`. The SQLite preview upgrades on startup. Downgrading deactivates bounded schedules before dropping their dates.
+
+Only the original elder can list or import prescriptions. The server checks the treating doctor's current standing before each import. Send `line` (zero-based), `approve: true`, `starts_on` (today in IST), `through_date` (1–90 calendar days including today), `days_of_week` (Sunday is 0), one to four distinct `reminder_times` in 24-hour HH:mm, `food_instruction` and `reviewed`. The latter maps every current, active medicine ID to its exact `client_updated_at` value. Use a fresh sync and present any changed schedule for review. A stale review, duplicate name or recognized ingredient, or a previously imported line returns 409. The server reads the original name, strength, dose and route. It rejects details that do not fit instead of truncating them.
+
+Send `include_courses: true` to `POST /sync/batch` only from clients that enforce the end date. Older clients omit the flag and do not receive time-limited medicines. Schedule history and linked family access apply to the resulting item. The visit reference and private directions remain outside schedule sync. Editing times or archiving preserves the end date. Pill counts and orders exclude these entries.
+
+The elder reminders endpoint includes `reviews` for unbooked follow-ups. Each contains an ID, suggested date, 9 AM IST reminder time and expiry at the next local midnight. Booking, removal and loss of active credentials suppress the suggestion. The doctor endpoint returns booked times only.
 
 ### Prescriptions, follow-ups and consultation downloads
 

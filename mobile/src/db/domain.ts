@@ -8,6 +8,7 @@ export type Profile = {
 
 export type MedInput = {
   id?: string;
+  through_date?: string | null;
   elder_id: string;
   name: string;
   dosage: string;
@@ -17,7 +18,8 @@ export type MedInput = {
   reminder_times: string[];
 };
 
-export type Medication = Required<MedInput> & {
+export type Medication = MedInput & {
+  id: string;
   is_active: boolean;
   slot_starts?: Record<string, number>;
   client_updated_at: string;
@@ -99,6 +101,8 @@ export function includesSlot(med: Medication, day: string, hhmm: string): boolea
   const weekday = new Date(day + 'T00:00:00Z').getUTCDay();
   return (
     med.is_active &&
+    (!med.through_date ||
+      (day <= med.through_date && timestamp(day, hhmm) > Date.parse(med.created_at))) &&
     med.reminder_times.includes(hhmm) &&
     (med.frequency_type === 'DAILY' || med.days_of_week.includes(weekday)) &&
     timestamp(day, hhmm) / 60000 >=

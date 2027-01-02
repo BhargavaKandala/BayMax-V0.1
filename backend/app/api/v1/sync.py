@@ -26,6 +26,10 @@ async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: Back
             raise HTTPException(409, "Medicine identifier conflict")
         if med.client_updated_at >= data.client_updated_at:
             return
+        if med.through_date != data.through_date or (
+            med.through_date and (med.name, med.dosage) != (data.name, data.dosage)
+        ):
+            raise HTTPException(409, "Course details changed")
         action = "UPDATE" if data.is_active else "ARCHIVE"
         med.slot_starts = updated_starts(med, data)
         stock = await db.get(MedicineStock, med.id)
@@ -148,13 +152,19 @@ async def batch(body: Batch, actor: Current, db: DB, tasks: BackgroundTasks) -> 
     if body.medications or body.dose_logs:
         try:
             for med in body.medications:
+                if med.through_date and not await db.get(Medication, med.id):
+                    raise HTTPException(422, "Import through the approved visit")
                 await apply_medication(db, actor, med, tasks)
             for dose in body.dose_logs:
                 await apply_dose(db, dose, tasks)
             await db.commit()
         except IntegrityError as exc:
             raise HTTPException(409, "Conflicting sync identifiers") from exc
-    meds = (await db.scalars(select(Medication).where(Medication.elder_id.in_(access)))).all()
+    # Clients predating time-limited schedules would repeat these reminders indefinitely.
+    query = select(Medication).where(Medication.elder_id.in_(access))
+    if not body.include_courses:
+        query = query.where(Medication.through_date.is_(None))
+    meds = (await db.scalars(query)).all()
     first_date = utcnow().astimezone(IST).date() - timedelta(days=7)
     requested = {dose.scheduled_date for dose in body.dose_logs}
     logs = (

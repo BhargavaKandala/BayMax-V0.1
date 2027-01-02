@@ -79,9 +79,13 @@ async function exercise(browser, language, local) {
     if (language !== 'en-IN' || !process.env.MS_SCREENSHOTS) return;
     await p.setViewportSize({
       width: 430,
-      height: ['rx', 'received'].includes(name) ? 2050 : name === 'form' ? 1500 : 1120,
+      height: ['rx', 'received', 'prescriptions', 'imported'].includes(name)
+        ? 2050
+        : name === 'form'
+          ? 1500
+          : 1120,
     });
-    await p.screenshot({ path: 'tmp/s22-' + name + '.png', animations: 'disabled' });
+    await p.screenshot({ path: 'tmp/s23-' + name + '.png', animations: 'disabled' });
     await p.setViewportSize({ width: 360, height: 760 });
   }
 
@@ -306,6 +310,42 @@ async function exercise(browser, language, local) {
       await label(e, plan).waitFor();
       await label(e, 'Sample dose A').waitFor();
       await capture(e, 'received');
+      await tap(e, 'courseHistory');
+      await label(e, t.courseAdd).waitFor();
+      await fill(e, t.courseSearch, 'no match');
+      await label(e, t.courseEmpty).waitFor();
+      await fill(e, t.courseSearch, 'doctor');
+      await label(e, t.courseAdd).waitFor();
+      await capture(e, 'prescriptions');
+      await tap(e, 'courseAdd');
+      await tap(e, 'chooseFood');
+      await tap(e, 'ANYTIME');
+      await fill(e, t.courseDays, '3');
+      await tap(e, 'daily');
+      await fill(e, t.times + ' 1', '11:45');
+      await tap(e, 'scheduleReview');
+      await label(e, t.courseConsent).waitFor();
+      await tap(e, 'back');
+      const fetchSchedule = async () =>
+        (await post('sync/batch', { include_courses: true }, token)).server_updates.medications;
+      assert.equal((await fetchSchedule()).length, 0);
+      await tap(e, 'scheduleReview');
+      await label(e, t.courseConsent).waitFor();
+      await capture(e, 'approval');
+      await tap(e, 'courseApprove');
+      await label(e, t.courseAdded).waitFor();
+      await capture(e, 'imported');
+      const [course] = await fetchSchedule();
+      assert.equal(course.name, 'Sample medicine A');
+      assert.ok(course.through_date);
+      await tap(e, 'done');
+      await tap(e, 'back');
+      await tap(e, 'done');
+      await label(e, t.courseDue).waitFor();
+      await label(e, t.courseDue).scrollIntoViewIfNeeded();
+      await capture(e, 'due');
+      await tap(e, 'visitNotes');
+      await label(e, discussion).waitFor();
       async function download(page, doctor) {
         await tap(page, 'downloadPdf');
         await label(page, t.rxSaveHint).waitFor();
@@ -317,7 +357,7 @@ async function exercise(browser, language, local) {
         const bytes = require('node:fs').readFileSync(await file.path());
         assert.equal(bytes.subarray(0, 4).toString(), '%PDF');
         if (language === 'en-IN' && process.env.MS_SCREENSHOTS && !doctor) {
-          await file.saveAs('output/pdf/BayMax-Sprint22-sample.pdf');
+          await file.saveAs('tmp/s23-browser-sample.pdf');
         }
         await label(page, discussion).waitFor();
       }
@@ -345,9 +385,13 @@ async function exercise(browser, language, local) {
       await tap(e, 'visitNotes');
       await label(e, discussion).waitFor();
       assert.equal(await label(e, t.rxBook).count(), 0);
+      assert.equal(await label(e, t.courseDue).count(), 0);
       await tap(e, 'visitRemoveNote');
       await tap(e, 'visitErase');
       await label(e, t.visitNoNotes).waitFor();
+      await tap(e, 'courseHistory');
+      await label(e, t.courseEmpty).waitFor();
+      assert.equal((await fetchSchedule()).length, 1);
       await d.bringToFront();
       await tap(d, 'refresh');
       await label(d, t.visitNoNotes).waitFor();
@@ -358,12 +402,12 @@ async function exercise(browser, language, local) {
       'booking, reminder, WebRTC media, controls, teardown',
       pin ? 'TURN both ways' : 'direct',
       notes
-        ? 'prescription, two PDF downloads, consent, follow-up and erasure passed'
+        ? 'prescription history, explicit import, follow-up prompt, PDF consent, booking and erasure passed'
         : 'and cancellation passed',
     );
   } catch (error) {
     for (const [i, p] of pages.flatMap((p) => p.context().pages()).entries()) {
-      await p.screenshot({ path: 'tmp/s22-error-' + i + '.png' });
+      await p.screenshot({ path: 'tmp/s23-error-' + i + '.png' });
     }
     throw error;
   } finally {

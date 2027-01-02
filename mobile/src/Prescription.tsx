@@ -16,8 +16,10 @@ export function Prescription({
   rows,
   edit,
   remove,
+  action,
 }: {
   rows: MedicineLine[];
+  action?: (index: number) => React.ReactNode;
   edit?: (i: number) => void;
   remove?: (i: number) => void;
 }) {
@@ -44,6 +46,7 @@ export function Prescription({
               </View>
             ) : null,
           )}
+          {action?.(i)}
           {edit && <Button kind="outline" title={t('edit')} onPress={() => edit(i)} />}
           {remove && <Button kind="plain" title={t('remove')} onPress={() => remove(i)} />}
         </Card>

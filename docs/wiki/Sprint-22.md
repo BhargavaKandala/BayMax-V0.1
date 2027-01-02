@@ -35,4 +35,4 @@ Doctor downloads start off. The elder can choose **Allow doctor to download PDF 
 
 Open [the access tests](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/tests/test_visit_plans.py) and find `test_pdf_rechecks_access_after_rendering`. Compare the four ways access can change with the [download handler](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/app/api/v1/visit_documents.py). Open **History** and locate the same change in [Actions](https://github.com/BhargavaKandala/BayMax-V0.1/actions). Use only fictional data in issues. Never attach a patient PDF.
 
-[Visit summaries](Sprint-21.md) · [Sprint tracker](Sprint-tracker.md) · [Project guide](Home.md)
+[Prescription history and reminders](Sprint-23.md) · [Visit summaries](Sprint-21.md) · [Sprint tracker](Sprint-tracker.md) · [Project guide](Home.md)

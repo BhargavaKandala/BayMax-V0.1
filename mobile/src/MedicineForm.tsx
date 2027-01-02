@@ -19,11 +19,23 @@ import { ScheduleSummary } from './ScheduleHistory';
 import { checkDraft, ingredient, interactionNames } from './services/interactions';
 import { Findings } from './Interactions';
 import { ConsultationSheet } from './Consultations';
+import { api, RequestError } from './services/apiClient';
+import { Prescription } from './Prescription';
+import {
+  alreadyScheduled,
+  courseDosage,
+  courseEnd,
+  reviewedVersions,
+  type CourseSource,
+} from './services/prescription';
+import { mergeReply, pendingBatch, today } from './db/repository';
+import type { Key } from './i18n';
 import { stamp } from './Vitals';
 
 type Props = {
   elderId: string;
   initial?: Medication;
+  source?: CourseSource;
   onDone: () => void;
   onCancel: () => void;
 };
@@ -46,19 +58,25 @@ export default function MedicineForm(props: Props) {
   return <Editor key={props.elderId + '/' + (props.initial?.id ?? 'new')} {...props} />;
 }
 
-function Editor({ elderId, initial, onDone, onCancel }: Props) {
+function Editor({ elderId, initial, source, onDone, onCancel }: Props) {
   const { t, family, user, demo, step } = useApp();
   const size = family ? sizes.family : sizes.elder;
-  const [name, setName] = useState(initial?.name ?? '');
-  const [dosage, setDosage] = useState(initial?.dosage ?? '');
+  const [name, setName] = useState(source?.line.name ?? initial?.name ?? '');
+  const [dosage, setDosage] = useState(source ? courseDosage(source.line) : (initial?.dosage ?? ''));
+  const [duration, setDuration] = useState('');
+  const [start] = useState(today);
+  const [importing, sending] = useState(false);
+  const through_date = source ? courseEnd(duration) : initial?.through_date;
+  const locked = !!source || !!initial?.through_date;
+  const [versions, snapshot] = useState<Record<string, string>>({});
   const [food, setFood] = useState<Food | undefined>(initial?.food_instruction);
-  const [daily, setDaily] = useState(initial?.frequency_type !== 'SPECIFIC_DAYS');
-  const [days, setDays] = useState(daily ? ([] as number[]) : initial!.days_of_week);
+  const [daily, setDaily] = useState(source ? undefined : initial?.frequency_type !== 'SPECIFIC_DAYS');
+  const [days, setDays] = useState<number[]>(daily ? [] : (initial?.days_of_week ?? []));
   const [times, setTimes] = useState(initial?.reminder_times ?? ['']);
   const [sheet, setSheet] = useState<'food' | 'archive' | 'review' | 'consult' | null>(null);
   const [suggesting, suggest] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState<'error' | 'scheduleChanged' | null>(null);
+  const [error, setError] = useState<Key | null>(null);
   const committing = useRef(false);
   const [version] = useState(initial?.client_updated_at);
 
@@ -70,6 +88,8 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
     !name.trim() && t('medName'),
     !dosage.trim() && t('dosage'),
     !food && t('food'),
+    daily === undefined && t('frequency'),
+    source && !through_date && t('courseDays'),
   ].filter(Boolean);
   const validation = missing.length
     ? t('required') + ' ' + missing.join(', ')
@@ -88,6 +108,7 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
     frequency_type: daily ? ('DAILY' as const) : ('SPECIFIC_DAYS' as const),
     days_of_week: daily ? allDays : [...days].sort(),
     reminder_times: clocks,
+    through_date,
   };
   const review = sheet === 'review' && !validation;
   const active = listMedications(elderId);
@@ -109,10 +130,11 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
   function open(which: 'food' | 'archive' | 'review') {
     Keyboard.dismiss();
     suggest(false);
+    if (which === 'review' && source) snapshot(reviewedVersions(listMedications(elderId)));
     setSheet(which);
   }
 
-  function commit(archive: boolean) {
+  async function commit(archive: boolean) {
     if (committing.current) return;
     setSheet(null);
     setError(null);
@@ -123,8 +145,22 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
       const latest = listMedications(elderId);
       const check = checkDraft(draft, latest);
       if (
+        source &&
+        (!user ||
+          user.role !== 'ELDER' ||
+          user.id !== elderId ||
+          demo ||
+          pendingBatch(elderId).medications.length ||
+          alreadyScheduled(source.line, latest) ||
+          start !== today())
+      ) {
+        setError('scheduleChanged');
+        return;
+      }
+      if (
         (check.warnings.length && (!review || acknowledged !== JSON.stringify(check))) ||
-        (!review && (initial || overlaps(draft, latest).length))
+        (!review && (source || initial || overlaps(draft, latest).length)) ||
+        (source && JSON.stringify(versions) !== JSON.stringify(reviewedVersions(latest)))
       ) {
         acknowledge('');
         open('review');
@@ -141,35 +177,79 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
           return;
         }
       }
-      if (archive && initial) {
+      if (source) {
+        if (!review || archive || !through_date || !next || Date.parse(next) <= Date.now()) {
+          setError('courseTimes');
+          committing.current = false;
+          return;
+        }
+        sending(true);
+        const med = await api<Medication>('/appointments/' + source.visit + '/prescription-reminder', {
+          approve: true,
+          line: source.index,
+          starts_on: start,
+          through_date,
+          days_of_week: draft.days_of_week,
+          food_instruction: food,
+          reminder_times: clocks,
+          reviewed: versions,
+        });
+        mergeReply(
+          elderId,
+          { medications: [], dose_logs: [] },
+          {
+            synced_medication_ids: [],
+            synced_dose_log_ids: [],
+            server_updates: { medications: [med], dose_logs: [] },
+          },
+        );
+      } else if (archive && initial) {
         archiveMedication(initial.id);
       } else if (food) {
         saveMedication(draft);
       }
-    } catch {
+    } catch (e) {
+      sending(false);
       committing.current = false;
-      setError('error');
+      setError(
+        e instanceof RequestError && [403, 404, 409].includes(e.status)
+          ? 'scheduleChanged'
+          : e instanceof RequestError && e.status === 422
+            ? 'courseTimes'
+            : 'error',
+      );
       return;
     }
     Keyboard.dismiss();
     onDone();
   }
 
+  if (importing) return <Label>{t('loading')}</Label>;
   return (
     <View style={{ gap: 16 }}>
+      {source && <Prescription rows={[source.line]} />}
+      {locked && (
+        <Label bold color={C.teal}>
+          {t('courseWarning')}
+        </Label>
+      )}
       <Card>
-        <Label color={C.muted}>{t('medHint')}</Label>
-        <Field
-          label={t('medName')}
-          value={name}
-          maxLength={150}
-          autoCorrect={false}
-          onChangeText={(value) => {
-            setName(value);
-            suggest(true);
-          }}
-          onSubmitEditing={() => suggest(false)}
-        />
+        {!locked && <Label color={C.muted}>{t('medHint')}</Label>}
+        {locked ? (
+          <Label bold>{name}</Label>
+        ) : (
+          <Field
+            label={t('medName')}
+            value={name}
+            maxLength={150}
+            autoCorrect={false}
+            onChangeText={(value) => {
+              setName(value);
+              suggest(true);
+            }}
+            onSubmitEditing={() => suggest(false)}
+          />
+        )}
         {matches.map((item) => (
           <Button
             key={item}
@@ -187,18 +267,22 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
             {t('ddiMissing')}
           </Label>
         )}
-        <Field
-          label={t('dosage')}
-          value={dosage}
-          placeholder={t('doseHint')}
-          maxLength={60}
-          autoCorrect={false}
-          onPressIn={() => suggest(false)}
-          onChangeText={(value) => {
-            setDosage(value);
-            suggest(false);
-          }}
-        />
+        {locked ? (
+          <Label>{dosage}</Label>
+        ) : (
+          <Field
+            label={t('dosage')}
+            value={dosage}
+            placeholder={t('doseHint')}
+            maxLength={60}
+            autoCorrect={false}
+            onPressIn={() => suggest(false)}
+            onChangeText={(value) => {
+              setDosage(value);
+              suggest(false);
+            }}
+          />
+        )}
         <Label bold>{t('food')}</Label>
         <Button
           icon={Utensils}
@@ -209,12 +293,26 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
         />
       </Card>
       <Card>
+        {source && (
+          <Field
+            label={t('courseDays')}
+            keyboardType="number-pad"
+            maxLength={2}
+            value={duration}
+            onChangeText={setDuration}
+          />
+        )}
+        {through_date && (
+          <Label bold color={C.teal}>
+            {t('courseEnd')} · {through_date.split('-').reverse().join('/')}
+          </Label>
+        )}
         <Label bold>{t('frequency')}</Label>
         <Row wrap>
-          <Chip title={t('daily')} selected={daily} onPress={() => setDaily(true)} />
-          <Chip title={t('specificDays')} selected={!daily} onPress={() => setDaily(false)} />
+          <Chip title={t('daily')} selected={!!daily} onPress={() => setDaily(true)} />
+          <Chip title={t('specificDays')} selected={daily === false} onPress={() => setDaily(false)} />
         </Row>
-        {!daily && (
+        {daily === false && (
           <Row wrap>
             {weekdays.map((day, i) => (
               <Chip
@@ -296,7 +394,11 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
         {t('ddiLimit')}
       </Label>
       <Notice text={error ? t(error) : submitted ? validation : ''} />
-      <Button title={t('saveMed')} icon={Check} onPress={() => commit(false)} />
+      <Button
+        title={t(source ? 'scheduleReview' : 'saveMed')}
+        icon={Check}
+        onPress={() => commit(false)}
+      />
       <Button title={t('cancel')} kind="plain" onPress={onCancel} />
       {initial && (
         <Button title={t('archive')} icon={Archive} kind="danger" onPress={() => open('archive')} />
@@ -368,7 +470,18 @@ function Editor({ elderId, initial, onDone, onCancel }: Props) {
               {initial && (draft.name !== initial.name || draft.dosage !== initial.dosage) && (
                 <Notice text={t('scheduleReset')} />
               )}
-              <Button title={t('scheduleConfirm')} onPress={() => commit(false)} />
+              {source && (
+                <>
+                  <Notice text={t('rxPilot')} />
+                  <Label bold>{t('courseConsent')}</Label>
+                  {(!next || Date.parse(next) <= Date.now()) && <Notice text={t('courseTimes')} />}
+                </>
+              )}
+              <Button
+                title={t(source ? 'courseApprove' : 'scheduleConfirm')}
+                disabled={!!source && (!next || Date.parse(next) <= Date.now())}
+                onPress={() => commit(false)}
+              />
             </>
           )}
           <Button title={t('back')} kind="outline" onPress={() => setSheet(null)} />

@@ -201,7 +201,7 @@ export async function syncVisitAlarms(items: Reminder[], lang: Language, token: 
         {
           id: alarm.id,
           title: 'BayMax',
-          body: tr(lang, 'visitAlert'),
+          body: tr(lang, alarm.id.startsWith('visit/review/') ? 'courseAlert' : 'visitAlert'),
           data: { at: String(alarm.timestamp), signature },
           android: {
             channelId: id,

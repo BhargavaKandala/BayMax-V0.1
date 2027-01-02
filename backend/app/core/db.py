@@ -30,11 +30,19 @@ async def create_local_tables():
             await conn.run_sync(Base.metadata.create_all)
             if "medications" in existing:
                 cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("medications"))
+                if not any(c["name"] == "through_date" for c in cols):
+                    await conn.execute(text("ALTER TABLE medications ADD COLUMN through_date DATE"))
                 if not any(c["name"] == "slot_starts" for c in cols):
                     await conn.execute(
                         text(
                             "ALTER TABLE medications ADD COLUMN slot_starts JSON NOT NULL DEFAULT '{}'"
                         )
+                    )
+            if "visit_plans" in existing:
+                cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("visit_plans"))
+                if not any(c["name"] == "imported" for c in cols):
+                    await conn.execute(
+                        text("ALTER TABLE visit_plans ADD COLUMN imported JSON NOT NULL DEFAULT '[]'")
                     )
             if "medicine_stock" in existing:
                 cols = await conn.run_sync(lambda sync: inspect(sync).get_columns("medicine_stock"))

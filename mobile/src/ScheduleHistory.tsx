@@ -29,6 +29,11 @@ export function ScheduleSummary({ med }: { med: MedInput }) {
   return (
     <View style={{ gap: 4 }}>
       <Label bold>{med.name}</Label>
+      {!!med.through_date && (
+        <Label color={C.teal} bold>
+          {t('courseEnd')} · {med.through_date.split('-').reverse().join('/')}
+        </Label>
+      )}
       <Label size={17}>
         {med.dosage} · {t(med.food_instruction)}
       </Label>

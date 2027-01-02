@@ -1,6 +1,6 @@
 """Reminders contain timing only. Notes require a confirmed two-party call."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -12,7 +12,7 @@ from app.api.v1.appointments import DURATION, EARLY, doctor_info
 from app.api.v1.credentials import Credential, verified
 from app.api.v1.vitals import elder
 from app.core.auth import Current, DoctorPhone
-from app.core.config import utcnow
+from app.core.config import IST, utcnow
 from app.core.db import DB, lock_writes
 from app.models.tables import Appointment, User, VisitPlan, VisitRecord
 from app.schemas.dto import Payload
@@ -84,7 +84,38 @@ async def reminders(db, owner):
 @router.get("/appointments/reminders")
 async def mine(actor: Current, db: DB):
     elder(actor)
-    return await reminders(db, Appointment.elder_id == actor.id)
+    result = await reminders(db, Appointment.elder_id == actor.id)
+    # Keep clinical text and doctor identity out of both Android and the home screen.
+    rows = await db.execute(
+        select(Appointment.id, Appointment.starts_at, VisitPlan.review_days)
+        .join(Credential, Credential.id == Appointment.credential_id)
+        .join(VisitPlan, VisitPlan.appointment_id == Appointment.id)
+        .join(VisitRecord, VisitRecord.appointment_id == Appointment.id)
+        .where(
+            Appointment.elder_id == actor.id,
+            Appointment.cancelled_at.is_(None),
+            VisitRecord.removed_at.is_(None),
+            VisitRecord.shared_at.is_not(None),
+            VisitPlan.review_days.is_not(None),
+            VisitPlan.next_id.is_(None),
+            *verified(),
+        )
+    )
+    reviews = []
+    for slot, start, days in rows:
+        day = start.astimezone(IST).date() + timedelta(days=days)
+        end = datetime.combine(day + timedelta(days=1), time.min, IST)
+        if result["now"] < end:
+            reviews.append(
+                dict(
+                    id=slot,
+                    suggested=day,
+                    remind_at=datetime.combine(day, time(9), IST),
+                    ends_at=end,
+                )
+            )
+    result["reviews"] = sorted(reviews, key=lambda review: review["suggested"])
+    return result
 
 
 @router.get("/doctor/appointments/reminders")

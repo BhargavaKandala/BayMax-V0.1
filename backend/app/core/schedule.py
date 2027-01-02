@@ -37,6 +37,8 @@ def updated_starts(previous: Medication | None, edited: MedicationDTO) -> dict[s
 
 
 def times_for(med: Medication | MedicationDTO, day: date) -> Iterator[datetime]:
+    if med.through_date and day > med.through_date:
+        return
     # The mobile calendar and the database use Sunday = 0.
     if not med.is_active or (
         med.frequency_type == "SPECIFIC_DAYS" and day.isoweekday() % 7 not in med.days_of_week
@@ -44,6 +46,8 @@ def times_for(med: Medication | MedicationDTO, day: date) -> Iterator[datetime]:
         return
     for hhmm in med.reminder_times:
         scheduled = datetime.combine(day, time.fromisoformat(hhmm), IST)
+        if med.through_date and scheduled <= (med.created_at or med.client_updated_at):
+            continue
         start = (med.slot_starts or {}).get(f"{day.isoweekday() % 7}/{hhmm}")
         if start is not None and scheduled.timestamp() // 60 < start:
             continue

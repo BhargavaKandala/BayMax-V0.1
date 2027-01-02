@@ -8,6 +8,7 @@ import { screen } from './services/interactions';
 import { listMedications, timeLabel, type Medication } from './db/repository';
 import { Button, Label, Notice } from './ui';
 import MedicineForm from './MedicineForm';
+import { PrescriptionHistory } from './PrescriptionHistory';
 import { ScheduleHistory } from './ScheduleHistory';
 import { C } from './theme/tokens';
 export function Medications({ elderId, next }: { elderId: string; next?: () => void }) {
@@ -33,7 +34,10 @@ export function Medications({ elderId, next }: { elderId: string; next?: () => v
       {saved && <Notice good text={t('saved')} />}
       {meds.length > 1 && <InteractionReview key={elderId} result={screen(meds.map((m) => m.name))} />}
       {!next && !demo && user?.role === 'ELDER' && user.id === elderId && (
-        <ConsultationButton key={'consult/' + elderId} />
+        <>
+          <ConsultationButton key={'consult/' + elderId} />
+          <PrescriptionHistory key={'rx/' + elderId} />
+        </>
       )}
       {!meds.length && <Label color={C.muted}>{t('noMedicines')}</Label>}
       {meds.map((m) => (
@@ -55,6 +59,11 @@ export function Medications({ elderId, next }: { elderId: string; next?: () => v
           <Pill size={28} color={C.teal} />
           <View style={{ flex: 1, gap: 5 }}>
             <Label bold>{m.name}</Label>
+            {!!m.through_date && (
+              <Label size={16} bold color={C.teal}>
+                {t('courseEnd')} · {m.through_date.split('-').reverse().join('/')}
+              </Label>
+            )}
             <Label color={C.muted}>
               {m.dosage} · {t(m.food_instruction)}
             </Label>
