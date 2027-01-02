@@ -4,11 +4,19 @@ Your personal healthcare companion app
 
 BayMax pairs offline Android reminders with a family dashboard. The Expo app and FastAPI service support six languages. This repository continues the [original Med-Societe plan](PRD.md) and preserves the existing Android package ID.
 
-[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 23](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-23) · [Sprint tracker](docs/wiki/Sprint-tracker.md) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
+[Wiki](https://github.com/BhargavaKandala/BayMax-V0.1/wiki) · [Sprint 24](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/Sprint-24) · [Sprint tracker](docs/wiki/Sprint-tracker.md) · [Learn GitHub](https://github.com/BhargavaKandala/BayMax-V0.1/wiki/GitHub-learning-plan) · [Verification](CHECKS.md)
 
 Follow the [first merged pull request](https://github.com/BhargavaKandala/BayMax-V0.1/pull/1) from its code diff to the [passing check on main](https://github.com/BhargavaKandala/BayMax-V0.1/actions/runs/52041919817). The learning plan includes a five-minute tour and a three-day exercise.
 
 For an offline copy, open the [Wiki guide](docs/wiki/Home.md) in the source archive.
+
+## Sprint 24 · Renewals and course progress
+
+Open **Medicines → Course tracker** as the elder. Each card separates recorded confirmations, doses due so far and total scheduled doses. A course can end without all doses being recorded.
+
+Use a newly imported fictional prescription for **Request renewal**. The original verified doctor can decline or approve up to the requested number of days. The elder reviews and applies the dates. This changes reminders only. These unsigned records cannot authorize treatment or dispensing. Earlier imports lack an exact prescription link and support tracking only.
+
+[Walkthrough with screenshots](docs/wiki/Sprint-24.md) · [Download the 24-sprint tracker](docs/sprint-tracker.csv)
 
 ## Sprint 23 · Prescription history and reminders
 
@@ -16,7 +24,7 @@ Open **Medicines → Prescription history** as an elder. Search by medicine or d
 
 Unbooked follow-ups appear on the home screen the day before and on the suggested date. Open **Visit summaries** to choose an available time. The Android reminder is scheduled for 9 AM IST on the suggested date when permissions and available slots permit.
 
-[Walkthrough with screenshots](docs/wiki/Sprint-23.md) · [Download the 23-sprint tracker](docs/sprint-tracker.csv)
+[Walkthrough with screenshots](docs/wiki/Sprint-23.md)
 
 ## Sprint 22 · Prescriptions, follow-ups and consultation PDFs
 
@@ -169,7 +177,7 @@ For a no-cost check, run `.\test-firebase.ps1` after [installing its dependencie
 
 ## Try it on Android
 
-1. Install the separate `BayMax-Stage1-arm64.apk` test package (35.62 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 23. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
+1. Install the separate `BayMax-Stage1-arm64.apk` test package (35.63 MB) on a 64-bit ARM Android phone. The filename is unchanged for compatibility. It includes Sprint 24. The target devices run Android 10 or later. The test build uses a development signing key. See [verification results and checksum](CHECKS.md#android-test-package).
 2. Choose a language, tap **Continue**, then **Try the offline demo**. This opens a local elder profile without a phone number, server or code. The demo schedule stays on that device.
 3. Allow notifications and exact alarms. Tap **Add medicine**. Enter a fictional name and dose, choose a meal instruction, and set a reminder a few minutes ahead in India time. Saving returns you to the home screen to try snoozing and recording it. Speech depends on an installed offline voice for the selected language.
 4. For family testing, sign out under **Settings** and use the [USB connection steps](mobile/README.md#connect-the-test-apk-to-the-local-preview). The normal sign-in options require the server. The demo and signed-in accounts have separate data.

@@ -400,6 +400,36 @@ async def doctor_access(api, elder, phone, token):
     assert (await api.get("appointments/prescriptions", headers=elder)).json()["items"][0][
         "imported"
     ] == [0]
+    med = added.json()
+    renewed = await api.post(
+        f"courses/{med['id']}/renewals",
+        headers=elder,
+        json=dict(approve=True, days=4, version=med["client_updated_at"]),
+    )
+    renewed.raise_for_status()
+    rid = renewed.json()["id"]
+    [review] = (await api.get("doctor/renewals", headers=viewer)).json()["items"]
+    assert review["id"] == rid and "taken" not in review
+    decision = await api.post(
+        f"doctor/renewals/{rid}/decision",
+        headers=viewer,
+        json=dict(decision="APPROVE", days=3, confirm=True, starts_on=str(day + timedelta(days=3))),
+    )
+    decision.raise_for_status()
+    [before] = (await api.get("courses", headers=elder)).json()["items"]
+    assert before["medicine"]["through_date"] == med["through_date"]
+    applied = await api.post(
+        f"renewals/{rid}/apply",
+        headers=elder,
+        json=dict(
+            approve=True,
+            through_date=decision.json()["through_date"],
+            reviewed=reminder["reviewed"] | {med["id"]: med["client_updated_at"]},
+        ),
+    )
+    applied.raise_for_status()
+    assert applied.json()["through_date"] == str(day + timedelta(days=5))
+    print("Passed course tracking, scoped doctor approval and elder-confirmed extension.")
     pdf = visit + "/consultation.pdf"
     assert (await api.get(pdf, headers=elder)).content.startswith(b"%PDF")
     assert (await api.get("doctor/" + pdf, headers=viewer)).status_code == 404

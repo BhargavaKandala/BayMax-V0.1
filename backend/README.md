@@ -61,6 +61,12 @@ All paths below are under `/api/v1`. Only phone verification is anonymous. The A
 | `GET /doctor/credential/history` | Read the ten latest applications for the signed-in doctor, including status and the requested correction field. |
 | `DELETE /doctor/credential/{id}` | Withdraw only the signed-in doctor's pending request. Stale or ineligible requests return 409. Operator decisions stay outside the mobile API. |
 | `POST /doctor/code` | Issue a single-use code to a verified doctor for up to 15 minutes. |
+| `GET /courses` | List the elder's time-limited schedules, synced dose counts, status and renewal history. |
+| `POST /courses/{medication_id}/renewals` | Request 1–90 days from the verified prescriber for this item. |
+| `GET /doctor/renewals` | Return the signed-in doctor's eligible pending requests. |
+| `POST /doctor/renewals/{request_id}/decision` | Confirm a decline or an extension no longer than requested. |
+| `DELETE /renewals/{request_id}` | The elder withdraws a pending request or unused approval. |
+| `POST /renewals/{request_id}/apply` | Confirm dates and apply an approval once to the elder's reviewed schedule. |
 | `GET /appointments/prescriptions` | List the elder's unremoved prescription records, newest first. |
 | `POST /appointments/{slot_id}/prescription-reminder` | Import one approved line as a time-limited medication. |
 | `POST /appointments/{slot_id}/pdf-access` | The elder grants or withdraws doctor download access for this visit with a boolean `allow`. |
@@ -157,6 +163,16 @@ Each plan has a UUID, pharmacy ID, requested quantity, current status, optional 
 All quantities are whole numbers. A stale revision or schedule returns HTTP 409. Read the current record before deciding whether to retry. Editing the name, dosage or archiving pauses counting until a new physical count. Every newly accepted `TAKEN` slot after the last physical count decrements stock in the sync transaction. Duplicate confirmations, older offline entries and snoozes have no effect. Counts never fall below zero.
 
 Coverage is the ceiling of seven times complete doses divided by weekly scheduled doses. Calculations use distinct selected weekdays and all daily reminder times. New or worsening low supply, three-day refill and insufficient supply states enqueue private notices. Only the latest relevant warning remains eligible. Before delivery the API checks the medication, notice identifier, original link and caregiver quiet hours. FCM sends only an opaque ID. A ten-minute delivery window is independent of the in-app warning, which persists while the condition holds. Stock events follow other inbox events so they do not displace urgent alerts.
+
+### Course progress and renewals
+
+Run `alembic upgrade head` for PostgreSQL revision `0020`. SQLite creates the new tables at startup. New imports save a private `course_origins` link to one visit line. Earlier courses remain visible without a link. No name matching is used to grant access. Deleting a summary cascades through its origins and renewal decisions, preserving independently scheduled reminders.
+
+The tracker reconstructs slots from schedule audit versions, using the same logic as weekly reports. It counts only synced TAKEN records for slots due by the current time. Status is ACTIVE, ENDED after the inclusive end date, or ARCHIVED. Times use IST.
+
+Send `version` from the medication's `client_updated_at`, requested `days` and `approve: true`. One live request per course is permitted. The verified original doctor has seven days to send `decision` (APPROVE or DECLINE) and `confirm: true`. Approval requires `days` and the reviewed `starts_on`, the later of today or the day after the previous period. Decline omits both. Decisions alone cannot change schedules.
+
+To apply, send `approve: true`, the exact approved `through_date` and the `reviewed` version map used by prescription imports. The approval expires after seven days or at the end of its first approved day, whichever is earlier. The service checks the current credential, course version, active schedule, duplicate ingredients and future reminder availability. An active course keeps its ID. A restart receives a new ID to preserve the gap. Ordinary sync cannot change the end date. Renewal data stays outside caregiver sync.
 
 ### Prescription history and schedule imports
 

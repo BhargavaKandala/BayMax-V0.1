@@ -17,7 +17,7 @@ from app.core.config import IST, utcnow
 from app.core.db import DB, lock_writes
 from app.core.interactions import ingredient
 from app.core.schedule import times_for
-from app.models.tables import Appointment, Medication, User, VisitPlan, VisitRecord
+from app.models.tables import Appointment, CourseOrigin, Medication, User, VisitPlan, VisitRecord
 from app.schemas.dto import Clock, Food, MedicationDTO, Payload
 
 router = APIRouter(prefix="/appointments", tags=["Prescription history"])
@@ -141,5 +141,6 @@ async def schedule(
         raise HTTPException(422, "Choose a future reminder inside the course")
     plan.imported = [*plan.imported, body.line]
     await apply_medication(db, actor, data, tasks)
+    db.add(CourseOrigin(medication_id=data.id, appointment_id=slot_id, line=body.line))
     await db.commit()
     return data

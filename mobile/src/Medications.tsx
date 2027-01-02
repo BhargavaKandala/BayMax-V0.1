@@ -8,6 +8,7 @@ import { screen } from './services/interactions';
 import { listMedications, timeLabel, type Medication } from './db/repository';
 import { Button, Label, Notice } from './ui';
 import MedicineForm from './MedicineForm';
+import { RenewalButton } from './Renewals';
 import { PrescriptionHistory } from './PrescriptionHistory';
 import { ScheduleHistory } from './ScheduleHistory';
 import { C } from './theme/tokens';
@@ -37,6 +38,7 @@ export function Medications({ elderId, next }: { elderId: string; next?: () => v
         <>
           <ConsultationButton key={'consult/' + elderId} />
           <PrescriptionHistory key={'rx/' + elderId} />
+          <RenewalButton key={'renew/' + elderId} />
         </>
       )}
       {!meds.length && <Label color={C.muted}>{t('noMedicines')}</Label>}

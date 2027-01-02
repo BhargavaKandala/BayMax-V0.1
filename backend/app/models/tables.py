@@ -238,6 +238,36 @@ class Medication(Base):
     created_at: Mapped[datetime] = created()
 
 
+class CourseOrigin(Base):
+    __tablename__ = "course_origins"
+    medication_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("medications.id", ondelete="CASCADE"), primary_key=True
+    )
+    appointment_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("visit_plans.appointment_id", ondelete="CASCADE"), index=True
+    )
+    line: Mapped[int]
+
+
+class Renewal(Base):
+    __tablename__ = "renewals"
+    id: Mapped[UUID] = uid()
+    medication_id: Mapped[UUID] = mapped_column(
+        sa.ForeignKey("course_origins.medication_id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[datetime] = mapped_column(UTCDateTime)
+    prior_end: Mapped[date]
+    days: Mapped[int]
+    requested_at: Mapped[datetime] = created()
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    status: Mapped[str] = mapped_column(sa.String(12))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    starts_on: Mapped[date | None]
+    through_date: Mapped[date | None]
+    applied_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    successor_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("medications.id"))
+
+
 class MedicineStock(Base):
     __tablename__ = "medicine_stock"
     medication_id: Mapped[UUID] = mapped_column(

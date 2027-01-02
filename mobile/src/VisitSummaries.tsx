@@ -5,6 +5,7 @@ import { useApp } from './state';
 import { api, RequestError } from './services/apiClient';
 import { type Visit, type FollowUp, suggestedDate } from './services/appointments';
 import { downloadConsultation } from './services/report';
+import { RenewalButton } from './Renewals';
 import { PrescriptionHistory } from './PrescriptionHistory';
 import { EditLine, Prescription } from './Prescription';
 import { reviewDays, type MedicineLine } from './services/prescription';
@@ -207,6 +208,7 @@ export function VisitSummaries({
             {t(doctor ? 'visitNoteDoctor' : 'visitNoteElder')}
           </Label>
           {!doctor && <PrescriptionHistory />}
+          <RenewalButton doctor={doctor} />
           {!items && !error && <Label>{t('loading')}</Label>}
           {items?.length === 0 && <Label>{t('visitNoNotes')}</Label>}
           {items?.map((v) => (
@@ -330,7 +332,12 @@ export function VisitSummaries({
                         : 'pdfWarning',
                 )}
               </Label>
-              {screen === 'erase' && <Label bold>{t('courseKeep')}</Label>}
+              {screen === 'erase' && (
+                <>
+                  <Label bold>{t('courseKeep')}</Label>
+                  <Label>{t('renewErase')}</Label>
+                </>
+              )}
               <Button
                 title={t(
                   screen === 'download'

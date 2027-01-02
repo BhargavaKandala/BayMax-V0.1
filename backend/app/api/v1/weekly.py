@@ -41,18 +41,23 @@ async def scheduled(db: DB, elder_id: UUID, start: datetime, end: datetime):
             edits[version.id].append(version)
 
     for med in meds:
-        versions = sorted(edits[med.id], key=lambda v: v.client_updated_at) or [med]
-        for i, version in enumerate(versions):
-            since = max(start, version.client_updated_at) if i else start
-            until = versions[i + 1].client_updated_at if i + 1 < len(versions) else end
-            if since >= until or not version.is_active:
-                continue
-            day = since.astimezone(IST).date()
-            while day <= min(until, end).astimezone(IST).date():
-                for when in times_for(version, day):
-                    if since <= when < until and when < end:
-                        yield when, med.id, version.name
-                day += timedelta(days=1)
+        for when, name in version_slots(med, edits[med.id], start, end):
+            yield when, med.id, name
+
+
+def version_slots(med, edits, start, end):
+    versions = sorted(edits, key=lambda v: v.client_updated_at) or [med]
+    for i, version in enumerate(versions):
+        since = max(start, version.client_updated_at) if i else start
+        until = versions[i + 1].client_updated_at if i + 1 < len(versions) else end
+        if since >= until or not version.is_active:
+            continue
+        day = since.astimezone(IST).date()
+        while day <= min(until, end).astimezone(IST).date():
+            for when in times_for(version, day):
+                if since <= when < until and when < end:
+                    yield when, version.name
+            day += timedelta(days=1)
 
 
 @router.get("/care-links/{link_id}/weekly")

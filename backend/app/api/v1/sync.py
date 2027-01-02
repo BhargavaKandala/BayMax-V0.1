@@ -18,7 +18,9 @@ from app.schemas.dto import Batch, DoseDTO, MedicationDTO, SyncResponse, Updates
 router = APIRouter(tags=["Offline sync"])
 
 
-async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: BackgroundTasks):
+async def apply_medication(
+    db: DB, actor: User, data: MedicationDTO, tasks: BackgroundTasks, *, extension=False
+):
     med = await db.get(Medication, data.id, with_for_update=True)
     stock = None
     if med:
@@ -26,7 +28,7 @@ async def apply_medication(db: DB, actor: User, data: MedicationDTO, tasks: Back
             raise HTTPException(409, "Medicine identifier conflict")
         if med.client_updated_at >= data.client_updated_at:
             return
-        if med.through_date != data.through_date or (
+        if (med.through_date != data.through_date and not extension) or (
             med.through_date and (med.name, med.dosage) != (data.name, data.dosage)
         ):
             raise HTTPException(409, "Course details changed")

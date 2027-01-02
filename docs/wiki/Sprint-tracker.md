@@ -1,8 +1,8 @@
 # BayMax sprint tracker
 
-**23 development sprints executed through Sprint 23.** The original Med Societe Agile Framework outlined four sprints. Work continued with nineteen more iterations. The two counts overlap. The backlog contains additional features without assigned sprint numbers.
+**24 development sprints executed through Sprint 24.** The original Med Societe Agile Framework outlined four sprints. Work continued with twenty more iterations. The two counts overlap. The backlog contains additional features without assigned sprint numbers.
 
-[Download the tracker as CSV](https://github.com/BhargavaKandala/BayMax-V0.1/raw/main/docs/sprint-tracker.csv) · [Build and test results](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md) · [Sprint 23 guide](Sprint-23.md)
+[Download the tracker as CSV](https://github.com/BhargavaKandala/BayMax-V0.1/raw/main/docs/sprint-tracker.csv) · [Build and test results](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md) · [Sprint 24 guide](Sprint-24.md)
 
 ## Original plan and actual delivery
 
@@ -41,7 +41,8 @@ Each row records an implemented development iteration. The first repository impo
 | [20 · Video consultations and appointment booking](Sprint-20.md) | Publish free slots, book, reschedule, cancel and join a two-person video visit. | Local browser pilot. Relay and physical phone tests remain open. | [f98d0cc](https://github.com/BhargavaKandala/BayMax-V0.1/commit/f98d0cc) |
 | [21 · Appointment reminders, remote video and visit summaries](Sprint-21.md) | Show ten-minute reminders, relay two-way video and share doctor-written summaries. | Local HTTPS and TURN tests only. Hosted service and physical devices remain open. | [ad21ab6](https://github.com/BhargavaKandala/BayMax-V0.1/commit/ad21ab6) |
 | [22 · Digital prescriptions, follow-ups and consultation PDFs](Sprint-22.md) | Review pilot prescriptions, book a return visit and control doctor PDF downloads. | Unsigned pilot records only. No dispensing or automatic schedule changes. | [578d823](https://github.com/BhargavaKandala/BayMax-V0.1/commit/578d823) |
-| [23 · Prescription history, schedule imports and follow-up reminders](Sprint-23.md) | Search prescriptions, approve time-limited reminders and see unbooked return dates. | Unsigned pilot entries only. Physical notification timing remains unverified. | [Test history](https://github.com/BhargavaKandala/BayMax-V0.1/commits/main/backend/tests/test_prescriptions.py) |
+| [23 · Prescription history, schedule imports and follow-up reminders](Sprint-23.md) | Search prescriptions, approve time-limited reminders and see unbooked return dates. | Unsigned pilot entries only. Physical notification timing remains unverified. | [9bd158e](https://github.com/BhargavaKandala/BayMax-V0.1/commit/9bd158e) |
+| [24 · Prescription renewals, approved extensions and course tracking](Sprint-24.md) | Request a renewal, review doctor-approved dates and track recorded doses. | Unsigned pilot only. Earlier imports show progress without renewal access. | [Test history](https://github.com/BhargavaKandala/BayMax-V0.1/commits/main/backend/tests/test_renewals.py) |
 
 ## Open dependencies
 

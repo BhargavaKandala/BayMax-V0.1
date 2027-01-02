@@ -79,13 +79,13 @@ async function exercise(browser, language, local) {
     if (language !== 'en-IN' || !process.env.MS_SCREENSHOTS) return;
     await p.setViewportSize({
       width: 430,
-      height: ['rx', 'received', 'prescriptions', 'imported'].includes(name)
+      height: ['rx', 'received', 'prescriptions', 'imported', 'renew-review'].includes(name)
         ? 2050
-        : name === 'form'
+        : ['form', 'extension', 'extended'].includes(name)
           ? 1500
           : 1120,
     });
-    await p.screenshot({ path: 'tmp/s23-' + name + '.png', animations: 'disabled' });
+    await p.screenshot({ path: 'tmp/s24-' + name + '.png', animations: 'disabled' });
     await p.setViewportSize({ width: 360, height: 760 });
   }
 
@@ -339,6 +339,41 @@ async function exercise(browser, language, local) {
       assert.equal(course.name, 'Sample medicine A');
       assert.ok(course.through_date);
       await tap(e, 'done');
+      await tap(e, 'renewTracker');
+      await label(e, t.renewActive).waitFor();
+      await capture(e, 'tracker');
+      await tap(e, 'renewAsk');
+      await fill(e, t.renewAskDays, '5');
+      await capture(e, 'request');
+      await tap(e, 'renewSend');
+      await label(e, t.renewWithdraw).waitFor();
+      await d.bringToFront();
+      await tap(d, 'renewInbox');
+      await tap(d, 'renewReview');
+      await fill(d, t.renewDays, '6');
+      assert.ok(await d.getByRole('button', { name: t.renewCheck, exact: true }).last().isDisabled());
+      await fill(d, t.renewDays, '4');
+      await capture(d, 'renew-review');
+      await tap(d, 'renewCheck');
+      await label(d, t.renewNoChange).waitFor();
+      await capture(d, 'decision');
+      await tap(d, 'renewApprove');
+      await label(d, t.renewNone).waitFor();
+      await tap(d, 'done');
+      assert.equal((await fetchSchedule())[0].through_date, course.through_date);
+      await e.bringToFront();
+      await tap(e, 'refresh');
+      await tap(e, 'renewCheck');
+      await label(e, t.renewReminderConsent).waitFor();
+      await capture(e, 'extension');
+      await tap(e, 'renewApply');
+      await label(e, t.renewApplied).waitFor();
+      await label(e, t.renewAsk).waitFor();
+      const [extended] = await fetchSchedule();
+      assert.equal(extended.id, course.id);
+      assert.equal(Date.parse(extended.through_date) - Date.parse(course.through_date), 4 * 86400000);
+      await capture(e, 'extended');
+      await tap(e, 'done');
       await tap(e, 'back');
       await tap(e, 'done');
       await label(e, t.courseDue).waitFor();
@@ -357,7 +392,7 @@ async function exercise(browser, language, local) {
         const bytes = require('node:fs').readFileSync(await file.path());
         assert.equal(bytes.subarray(0, 4).toString(), '%PDF');
         if (language === 'en-IN' && process.env.MS_SCREENSHOTS && !doctor) {
-          await file.saveAs('tmp/s23-browser-sample.pdf');
+          await file.saveAs('tmp/s24-browser-sample.pdf');
         }
         await label(page, discussion).waitFor();
       }
@@ -402,12 +437,12 @@ async function exercise(browser, language, local) {
       'booking, reminder, WebRTC media, controls, teardown',
       pin ? 'TURN both ways' : 'direct',
       notes
-        ? 'prescription history, explicit import, follow-up prompt, PDF consent, booking and erasure passed'
+        ? 'course tracker, renewal, doctor review, elder acceptance, follow-up, PDF and erasure passed'
         : 'and cancellation passed',
     );
   } catch (error) {
     for (const [i, p] of pages.flatMap((p) => p.context().pages()).entries()) {
-      await p.screenshot({ path: 'tmp/s23-error-' + i + '.png' });
+      await p.screenshot({ path: 'tmp/s24-error-' + i + '.png' });
     }
     throw error;
   } finally {

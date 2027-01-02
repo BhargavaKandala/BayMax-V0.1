@@ -37,4 +37,4 @@ On Android, the local notification is scheduled for 9 AM IST on the suggested da
 
 Open [the import tests](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/backend/tests/test_prescriptions.py) and find `test_two_devices_import_once`. Open the file history and locate the same commit in [Actions](https://github.com/BhargavaKandala/BayMax-V0.1/actions). The server step runs SQLite, which skips this concurrency test. Compare the skip condition with [the separate PostgreSQL results](https://github.com/BhargavaKandala/BayMax-V0.1/blob/main/CHECKS.md). The PostgreSQL test expects one successful request and one conflict.
 
-[Prescription and PDF walkthrough](Sprint-22.md) · [Sprint tracker](Sprint-tracker.md) · [Project guide](Home.md)
+[Renewals and course progress](Sprint-24.md) · [Prescription and PDF walkthrough](Sprint-22.md) · [Sprint tracker](Sprint-tracker.md) · [Project guide](Home.md)
